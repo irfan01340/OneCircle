@@ -31,12 +31,15 @@ export function PostCardSkeleton() {
   );
 }
 
-export function FeedSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
+// The actual body of the skeleton (left rail / stories / composer / post
+// cards / right rail) is identical whether it's shown under the real
+// <Header> (client-side, once we know who's logged in) or under a static
+// placeholder bar (server-side, in loading.tsx, before we've even resolved
+// auth). Split out so app/feed/loading.tsx can reuse it without duplicating
+// this markup or having to import client-only auth state.
+export function FeedSkeletonBody() {
   return (
-    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
-      <Header user={user} onLogout={onLogout} />
-
-      <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
+    <div className="max-w-[1440px] mx-auto px-3 py-6 flex gap-6 items-start">
         {/* Left rail */}
         <aside className="hidden lg:block w-64 shrink-0">
           <div className="space-y-1">
@@ -87,6 +90,14 @@ export function FeedSkeleton({ user, onLogout }: { user: User | null; onLogout: 
           </div>
         </aside>
       </div>
+  );
+}
+
+export function FeedSkeleton({ user, onLogout }: { user: User | null; onLogout: () => void }) {
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
+      <Header user={user} onLogout={onLogout} />
+      <FeedSkeletonBody />
     </div>
   );
 }

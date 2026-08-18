@@ -26,37 +26,62 @@ export async function attachMediaAndShares(posts: any[]) {
   if (!posts.length) return;
   const ids = posts.map((p) => p.id);
   const placeholders = ids.map(() => '?').join(',');
-  const media = (await query(
-    `SELECT post_id, media_url, media_type FROM post_media WHERE post_id IN (${placeholders}) ORDER BY position ASC`,
-    ids
-  )) as any[];
+  const sharedIds = posts.map((p) => p.shared_post_id).filter(Boolean);
+  const sph = sharedIds.map(() => '?').join(',');
+
+  // These four lookups (media, tags, shared-post originals, reaction
+  // breakdown) are all independent of each other - none needs another's
+  // result as input, since sharedIds is derived straight from `posts`, not
+  // from the media query. They used to run as four sequential awaits,
+  // which meant every /feed load paid the sum of all four round-trips
+  // instead of the slowest one. Running them together via Promise.all is
+  // what actually made the query itself faster (as opposed to loading.tsx,
+  // which only makes the wait feel shorter).
+  const [media, tags, originals, reactionRows] = await Promise.all([
+    query(
+      `SELECT post_id, media_url, media_type FROM post_media WHERE post_id IN (${placeholders}) ORDER BY position ASC`,
+      ids
+    ) as Promise<any[]>,
+    // Tagged people ("with X and Y") - confirmed post tags only, one shared
+    // batch query same pattern as media above so every feed surface gets it.
+    query(
+      `SELECT pt.media_id AS post_id, u.id, u.username, u.display_name
+       FROM photo_tags pt JOIN users u ON u.id = pt.tagged_user_id
+       WHERE pt.media_type = 'post' AND pt.status = 'confirmed' AND pt.media_id IN (${placeholders})
+       ORDER BY pt.created_at ASC`,
+      ids
+    ) as Promise<any[]>,
+    sharedIds.length
+      ? (query(
+          `SELECT p.id, p.body AS content, p.image_url AS media_url, p.post_type, p.is_deleted,
+                  u.username, u.display_name, u.avatar_url
+           FROM posts p JOIN users u ON p.user_id = u.id
+           WHERE p.id IN (${sph})`,
+          sharedIds
+        ) as Promise<any[]>)
+      : Promise.resolve([] as any[]),
+    // Per-type reaction breakdown ({ like: 3, love: 1, ... }) so the feed can
+    // show the top-3 reaction glyphs (Facebook-style) instead of a single
+    // generic count. One batched GROUP BY for the whole page, same pattern as
+    // media/tags above.
+    query(
+      `SELECT post_id, type, COUNT(*) AS cnt
+       FROM reactions
+       WHERE post_id IN (${placeholders}) AND post_id IS NOT NULL
+       GROUP BY post_id, type`,
+      ids
+    ) as Promise<any[]>,
+  ]);
+
   const mediaByPost: Record<number, any[]> = {};
   for (const m of media) (mediaByPost[m.post_id] ||= []).push(m);
   for (const p of posts) p.extra_media = mediaByPost[p.id] || [];
 
-  // Tagged people ("with X and Y") - confirmed post tags only, one shared
-  // batch query same pattern as media above so every feed surface gets it.
-  const tags = (await query(
-    `SELECT pt.media_id AS post_id, u.id, u.username, u.display_name
-     FROM photo_tags pt JOIN users u ON u.id = pt.tagged_user_id
-     WHERE pt.media_type = 'post' AND pt.status = 'confirmed' AND pt.media_id IN (${placeholders})
-     ORDER BY pt.created_at ASC`,
-    ids
-  )) as any[];
   const tagsByPost: Record<number, any[]> = {};
   for (const t of tags) (tagsByPost[t.post_id] ||= []).push({ id: t.id, username: t.username, display_name: t.display_name });
   for (const p of posts) p.tagged_users = tagsByPost[p.id] || [];
 
-  const sharedIds = posts.map((p) => p.shared_post_id).filter(Boolean);
   if (sharedIds.length) {
-    const sph = sharedIds.map(() => '?').join(',');
-    const originals = (await query(
-      `SELECT p.id, p.body AS content, p.image_url AS media_url, p.post_type, p.is_deleted,
-              u.username, u.display_name, u.avatar_url
-       FROM posts p JOIN users u ON p.user_id = u.id
-       WHERE p.id IN (${sph})`,
-      sharedIds
-    )) as any[];
     const byId: Record<number, any> = {};
     originals.forEach((o) => (byId[o.id] = o));
     for (const p of posts) {
@@ -64,17 +89,6 @@ export async function attachMediaAndShares(posts: any[]) {
     }
   }
 
-  // Per-type reaction breakdown ({ like: 3, love: 1, ... }) so the feed can
-  // show the top-3 reaction glyphs (Facebook-style) instead of a single
-  // generic count. One batched GROUP BY for the whole page, same pattern as
-  // media/tags above.
-  const reactionRows = (await query(
-    `SELECT post_id, type, COUNT(*) AS cnt
-     FROM reactions
-     WHERE post_id IN (${placeholders}) AND post_id IS NOT NULL
-     GROUP BY post_id, type`,
-    ids
-  )) as any[];
   const reactionCountsByPost: Record<number, Record<string, number>> = {};
   for (const r of reactionRows) {
     (reactionCountsByPost[r.post_id] ||= {})[r.type] = Number(r.cnt);
@@ -112,14 +126,19 @@ export async function getGlobalFeed(opts: {
       [viewerId, viewerId, ...vis.params, ...ks.params]
     )) as any[];
 
-    const visible: any[] = [];
-    for (const p of raw) {
-      if (p.privacy === 'specific' || p.privacy === 'except') {
-        if (!(await canViewPost(viewerId, p.user_id, p.id, p.privacy))) continue;
-      }
-      visible.push(p);
-      if (visible.length >= limit) break;
-    }
+    // Same idea as attachMediaAndShares below: each row's visibility check
+    // is independent of the others, so check them all concurrently instead
+    // of one `await` per row in a for-loop. Order is preserved (Promise.all
+    // resolves positionally), so the `.slice(0, limit)` after still gives
+    // the same newest-first page as before.
+    const checks = await Promise.all(
+      raw.map((p) =>
+        p.privacy === 'specific' || p.privacy === 'except'
+          ? canViewPost(viewerId, p.user_id, p.id, p.privacy)
+          : Promise.resolve(true)
+      )
+    );
+    const visible = raw.filter((_, i) => checks[i]).slice(0, limit);
     await attachMediaAndShares(visible);
     return { posts: visible, nextCursor: nextCursorFrom(visible) };
   };
