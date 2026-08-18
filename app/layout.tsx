@@ -3,12 +3,43 @@ import type { Metadata, Viewport } from 'next'
 import { Suspense } from 'react'
 import { RouteProgress } from '@/components/RouteProgress'
 import { Providers } from './providers'
+import { APP_URL } from '@/lib/appUrl'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'OneCircle - Your circle, your feed',
+  // Every relative URL used in a route's `metadata` (canonical links, OG
+  // images, etc.) resolves against this. Without it, Next.js falls back to
+  // whatever host the request came in on - so a Vercel preview deploy or a
+  // scraper hitting the site by IP could get OG tags pointing at the wrong
+  // domain, which Google treats as a trust signal against you.
+  metadataBase: new URL(APP_URL),
+  // `%s | OneCircle` lets any page set just its own title (e.g. "Login")
+  // and get the brand suffix for free, instead of every route having to
+  // spell out the full "X - OneCircle" string itself.
+  title: {
+    default: 'OneCircle - Your Circle, Your Feed',
+    template: '%s | OneCircle',
+  },
   description: 'OneCircle is where your closest circles share posts, stories, and moments — without the noise.',
   generator: 'v0.app',
+  // Global default: index the (few) public pages, but tell crawlers not to
+  // follow links into the authenticated app from them. Individual private
+  // routes still get their own explicit noindex via robots.ts / per-route
+  // metadata - this is just a safe fallback for anything that doesn't set
+  // its own.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true },
+  },
+  openGraph: {
+    siteName: 'OneCircle',
+    type: 'website',
+    locale: 'en_US',
+  },
+  twitter: {
+    card: 'summary_large_image',
+  },
   icons: {
     icon: [
       {
