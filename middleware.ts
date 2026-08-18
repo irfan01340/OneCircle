@@ -139,6 +139,17 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/feed', request.url));
   }
 
+  // Same idea as the root-path redirect above: a logged-in user has no
+  // business seeing the login/register forms. Without this, someone with a
+  // valid session could still load /login or /register directly (e.g. via
+  // browser history or a bookmarked link) and see the auth forms render
+  // instead of being bounced to /feed. Verification-pending users are
+  // exempted since the comment above already allows them to reach these
+  // routes to switch accounts.
+  if ((pathname === '/login' || pathname === '/register') && payload && payload.ev !== false) {
+    return NextResponse.redirect(new URL('/feed', request.url));
+  }
+
   if (isPublicRoute) {
     return NextResponse.next();
   }
