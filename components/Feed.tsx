@@ -8,30 +8,17 @@ import { PeopleYouMayKnow } from './PeopleYouMayKnow';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { RightSidebar } from './RightSidebar';
-import { FeedSkeleton } from './skeletons/FeedSkeleton';
+import { FeedSkeleton, PostCardSkeleton } from './skeletons/FeedSkeleton';
 import { useRouter } from 'next/navigation';
 import { useInfiniteFeed, useLoadMoreSentinel } from '@/hooks/useInfiniteFeed';
 import { useQueryClient } from '@tanstack/react-query';
 
 const FEED_QUERY_KEY = ['feed', 'global'] as const;
 
-export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
+export function Feed() {
   const router = useRouter();
   const { user, logout, isAuthenticated, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
-
-  // If the server component that rendered this page already fetched page 1
-  // (see app/feed/page.tsx), seed React Query's cache with it so the client
-  // never re-requests data it was just handed in the initial HTML - this is
-  // the actual payoff of doing the first fetch as a Server Component.
-  useEffect(() => {
-    if (initialPosts && initialPosts.length) {
-      queryClient.setQueryData(FEED_QUERY_KEY, (existing: any) =>
-        existing ?? { pages: [{ posts: initialPosts, nextCursor: null }], pageParams: [null] }
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const {
     posts,
@@ -128,9 +115,11 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
     router.push('/login');
   };
 
-  if (authLoading || (isLoading && posts.length === 0) || !user) {
+  if (authLoading || !user) {
     return <FeedSkeleton user={user} onLogout={handleLogout} />;
   }
+
+  const postsStillLoading = isLoading && posts.length === 0;
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
@@ -149,7 +138,12 @@ export function Feed({ initialPosts }: { initialPosts?: any[] } = {}) {
             </div>
           )}
 
-          {posts.length === 0 ? (
+          {postsStillLoading ? (
+            <>
+              <PostCardSkeleton />
+              <PostCardSkeleton />
+            </>
+          ) : posts.length === 0 ? (
             <div className="oc-card p-8 text-center">
               <p className="oc-muted">
                 {error ? 'Failed to load posts' : 'No posts yet. Be the first to post!'}
