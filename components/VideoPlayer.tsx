@@ -206,7 +206,7 @@ export function VideoPlayer({
             type="button"
             onClick={toggleMute}
             aria-label={muted ? 'Unmute' : 'Mute'}
-            className="absolute top-3 right-3 z-10 w-11 h-11 rounded-full flex items-center justify-center"
+            className="absolute top-16 right-3 z-30 w-11 h-11 rounded-full flex items-center justify-center"
             style={{ background: 'rgba(0,0,0,0.5)' }}
           >
             {muted ? <VolumeX size={20} className="text-white" /> : <Volume2 size={20} className="text-white" />}
