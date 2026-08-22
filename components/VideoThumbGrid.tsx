@@ -16,7 +16,7 @@ export function VideoThumbGrid({ items, activeId }: { items: ReelItem[]; activeI
       {items.map((item) => (
         <Link
           key={item.media_id}
-          href={`/videos/${item.media_id}`}
+          href={`/videos/${item.public_id || item.post_id}`}
           className={`group relative rounded-lg overflow-hidden aspect-video ${
             activeId === item.media_id ? 'ring-2' : ''
           }`}
