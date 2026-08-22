@@ -74,10 +74,14 @@ export default function ReelDeepLinkPage() {
 
   return (
     <div className="h-screen w-screen relative" style={{ background: '#000' }}>
-      <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-4 pt-4">
+      {/* pointer-events-none on the row + pointer-events-auto on each real
+          control - see app/reels/page.tsx for why: this transparent bar
+          was silently swallowing taps meant for the mute button sitting
+          underneath it at top-3 right-3. */}
+      <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-4 pt-4 pointer-events-none">
         <button
           onClick={() => router.back()}
-          className="w-9 h-9 rounded-full flex items-center justify-center"
+          className="w-9 h-9 rounded-full flex items-center justify-center pointer-events-auto"
           style={{ background: 'rgba(0,0,0,0.4)' }}
           aria-label="Back"
         >
@@ -86,7 +90,7 @@ export default function ReelDeepLinkPage() {
         <span className="text-white font-display font-semibold text-sm">Reels</span>
         <Link
           href="/videos"
-          className="text-white text-xs font-semibold px-3 py-1.5 rounded-full"
+          className="text-white text-xs font-semibold px-3 py-1.5 rounded-full pointer-events-auto"
           style={{ background: 'rgba(0,0,0,0.4)' }}
         >
           Videos
