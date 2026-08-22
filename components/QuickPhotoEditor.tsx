@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ImagePositionPicker } from './ImagePositionPicker';
+import { uploadMedia } from '@/lib/uploadFile';
 
 interface Props {
   kind: 'avatar' | 'cover';
@@ -35,12 +36,7 @@ export function QuickPhotoEditor({ kind, userId, authHeaders, initialUrl, initia
     setUploading(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('type', kind === 'avatar' ? 'avatars' : 'covers');
-      const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders(), body: form });
-      if (!res.ok) throw new Error('Upload failed');
-      const data = await res.json();
+      const data = await uploadMedia(file, kind === 'avatar' ? 'avatars' : 'covers');
       setUrl(data.url);
       setPosX(50);
       setPosY(50);
