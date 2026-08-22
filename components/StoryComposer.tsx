@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import { AudienceSelector, type AudienceValue } from './AudienceSelector';
+import { uploadMedia } from '@/lib/uploadFile';
 
 const DEFAULT_AUDIENCE: AudienceValue = { visibility: 'friends', userIds: [], listIds: [] };
 
@@ -63,19 +64,13 @@ export function StoryComposer({ onClose, onPosted }: { onClose: () => void; onPo
     setPosting(true);
     setCreateError(null);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('type', 'stories');
-      const uploadRes = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      if (!uploadRes.ok) {
-        const d = await uploadRes.json().catch(() => ({}));
-        setCreateError(d.error || 'Failed to upload image');
+      let url: string;
+      try {
+        ({ url } = await uploadMedia(file, 'stories'));
+      } catch (uploadErr: any) {
+        setCreateError(uploadErr?.message || 'Failed to upload image');
         return;
       }
-      const { url } = await uploadRes.json();
 
       const storyRes = await fetch('/api/stories', {
         method: 'POST',

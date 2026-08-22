@@ -6,6 +6,7 @@ import { ImagePositionPicker } from './ImagePositionPicker';
 import { SearchableSelect } from './SearchableSelect';
 import { BD_SCHOOLS, BD_COLLEGES, BD_UNIVERSITIES, BD_DISTRICTS } from '../lib/bdData';
 import { FormattedText } from '../lib/richText';
+import { uploadMedia } from '../lib/uploadFile';
 
 interface Props {
   profile: any;
@@ -51,13 +52,8 @@ const SOCIAL_PLATFORMS = ['instagram', 'x_twitter', 'youtube', 'linkedin', 'tikt
 const AUDIENCE_OPTIONS = [['public', 'Public'], ['friends', 'Friends'], ['only_me', 'Only me']];
 
 async function uploadImage(file: File, type: 'avatars' | 'covers', headers: Record<string, string>) {
-  const form = new FormData();
-  form.append('file', file);
-  form.append('type', type);
-  const res = await fetch('/api/upload', { method: 'POST', headers, body: form });
-  if (!res.ok) throw new Error('Upload failed');
-  const data = await res.json();
-  return data.url as string;
+  const { url } = await uploadMedia(file, type);
+  return url;
 }
 
 export function ProfileEditModal({ profile, authHeaders, onClose, onSaved }: Props) {

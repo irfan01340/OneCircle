@@ -5,6 +5,7 @@ import { Image as ImageIcon, X as XIcon, Bold, Italic, Underline, Strikethrough,
 import { AudienceSelector, AudienceValue } from './AudienceSelector';
 import { applyFormatting, FormatMarker, FormattedText } from '@/lib/richText';
 import { probeVideoFile } from '@/lib/media';
+import { uploadMedia } from '@/lib/uploadFile';
 import type { User } from '@/hooks/useAuth';
 
 interface PostComposerProps {
@@ -143,18 +144,15 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
           // needing ffprobe on the server.
           const dims = m.type === 'video' ? await probeVideoFile(m.file) : null;
 
-          const formData = new FormData();
-          formData.append('file', m.file);
-          formData.append('type', 'posts');
-          const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
-          if (!uploadRes.ok) {
-            const d = await uploadRes.json().catch(() => ({}));
-            setError(d.error || 'Failed to upload media');
+          let uploadData: { url: string };
+          try {
+            uploadData = await uploadMedia(m.file, 'posts');
+          } catch (uploadErr: any) {
+            setError(uploadErr?.message || 'Failed to upload media');
             setUploadingMedia(false);
             setCreatingPost(false);
             return;
           }
-          const uploadData = await uploadRes.json();
           extraMedia.push({
             url: uploadData.url,
             type: m.type,
