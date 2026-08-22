@@ -25,29 +25,115 @@ export async function GET(
     const token = extractTokenFromHeader(request.headers.get('authorization') || '');
     const decoded = token ? verifyToken(token) : null;
     const viewerId = decoded?.id ?? 0;
+    const isOwnProfile = viewerId === userId;
 
-    const user = await queryOne(
-      `SELECT id, username, display_name, display_name_changed_at, bio, avatar_url, avatar_position_x, avatar_position_y,
-              cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
-              friend_request_privacy, message_privacy, avatar_privacy, cover_privacy, bio_privacy,
-              friends_list_privacy, accept_follow_requests, created_at, last_active_at, active_status_privacy
-       FROM users WHERE id = ?`,
-      [userId]
-    );
+    // These queries only need userId/viewerId/isOwnProfile, which are all
+    // already known - none of them depend on each other's results, so
+    // firing them together instead of one-await-at-a-time is what actually
+    // makes the profile page feel fast. This used to be ~10 sequential
+    // round trips before the first byte of the response could even be
+    // assembled; that latency stacks directly onto every profile click.
+    const [
+      user,
+      blockScope,
+      details,
+      socialLinks,
+      familyMembers,
+      familyRequestsIncoming,
+      stats,
+      follow,
+      fr,
+    ] = await Promise.all([
+      queryOne(
+        `SELECT id, username, display_name, display_name_changed_at, bio, avatar_url, avatar_position_x, avatar_position_y,
+                cover_url, cover_position_x, cover_position_y, is_verified, is_private, role,
+                friend_request_privacy, message_privacy, avatar_privacy, cover_privacy, bio_privacy,
+                friends_list_privacy, accept_follow_requests, created_at, last_active_at, active_status_privacy
+         FROM users WHERE id = ?`,
+        [userId]
+      ),
+      viewerId && !isOwnProfile ? getBlockScope(viewerId, userId) : Promise.resolve(null),
+      queryOne(
+        `SELECT workplace, job_title, college, university, high_school, current_city, hometown,
+                relationship_status, website, nickname, birthday, birth_year_visible,
+                gender, custom_gender, pronouns, languages, religious_views, political_views,
+                contact_email, mobile_phone, work_education_privacy, places_privacy,
+                relationship_privacy, basic_info_privacy, contact_info_privacy,
+                workplace_start_month, workplace_start_year, workplace_end_month, workplace_end_year, workplace_current,
+                university_start_month, university_start_year, university_end_month, university_end_year, university_current,
+                college_start_month, college_start_year, college_end_month, college_end_year, college_current,
+                high_school_start_month, high_school_start_year, high_school_end_month, high_school_end_year, high_school_current,
+                relationship_since_month, relationship_since_year
+         FROM user_profile_details WHERE user_id = ?`,
+        [userId]
+      ),
+      query(
+        `SELECT id, platform, url, position FROM user_social_links WHERE user_id = ? ORDER BY position ASC, id ASC`,
+        [userId]
+      ),
+      query(
+        `SELECT f.id, f.relationship_type, f.display_name, f.related_user_id, f.status, 'forward' AS perspective,
+                u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
+         FROM user_family_members f
+         LEFT JOIN users u ON u.id = f.related_user_id
+         WHERE f.user_id = ? AND (f.status = 'confirmed' OR ? = 1)
+         UNION ALL
+         -- The other side of a confirmed link: someone else added THIS
+         -- profile as their family member and it was accepted, so it must
+         -- also show up here - that's the whole point of confirming it.
+         SELECT f.id, f.relationship_type, NULL AS display_name, f.user_id AS related_user_id, f.status, 'reverse' AS perspective,
+                u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
+         FROM user_family_members f
+         JOIN users u ON u.id = f.user_id
+         WHERE f.related_user_id = ? AND f.status = 'confirmed'
+         ORDER BY id ASC`,
+        [userId, isOwnProfile ? 1 : 0, userId]
+      ),
+      isOwnProfile
+        ? query(
+            `SELECT f.id, f.relationship_type, u.id AS requester_id, u.username AS requester_username,
+                    u.display_name AS requester_display_name, u.avatar_url AS requester_avatar_url
+             FROM user_family_members f
+             JOIN users u ON u.id = f.user_id
+             WHERE f.related_user_id = ? AND f.status = 'pending'
+             ORDER BY f.id ASC`,
+            [userId]
+          )
+        : Promise.resolve([]),
+      queryOne(
+        `SELECT
+          (SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_deleted = 0) AS posts_count,
+          (SELECT COUNT(*) FROM friend_requests WHERE (sender_id = ? OR recipient_id = ?) AND status = 'accepted') AS friend_count,
+          (SELECT COUNT(*) FROM follows WHERE followee_id = ?) AS follower_count,
+          (SELECT COUNT(*) FROM follows WHERE follower_id = ?) AS following_count`,
+        [userId, userId, userId, userId, userId]
+      ),
+      viewerId && !isOwnProfile
+        ? queryOne('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?', [viewerId, userId])
+        : Promise.resolve(null),
+      viewerId && !isOwnProfile
+        ? queryOne(
+            `SELECT id, sender_id, recipient_id, status FROM friend_requests
+             WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+             ORDER BY id DESC LIMIT 1`,
+            [viewerId, userId, userId, viewerId]
+          )
+        : Promise.resolve(null),
+    ]) as [any, any, any, any[], any[], any[], any, any, any];
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const isOwnProfile = viewerId === userId;
-
     // A 'full' block (set from the Profile "..." menu, either direction)
     // means this profile isn't visible at all - the route's docstring
     // claimed to embed "block state" in viewerContext below, but nothing
     // ever actually checked the blocks table, so a blocked visitor could
-    // still load the full profile payload. Short-circuit before any of
-    // that data is even queried.
-    const blockScope = viewerId && !isOwnProfile ? await getBlockScope(viewerId, userId) : null;
+    // still load the full profile payload. Short-circuit before that data
+    // is sent back (it was already fetched above in parallel with
+    // everything else, since we can't know we need to bail until we have
+    // it, and paying for one extra unused batch is far cheaper than making
+    // every profile load pay for a fully sequential chain).
     if (blockScope === 'full') {
       return NextResponse.json(
         { error: 'Person is not available for you', code: 'NOT_AVAILABLE' },
@@ -55,132 +141,61 @@ export async function GET(
       );
     }
 
-    const details = await queryOne(
-      `SELECT workplace, job_title, college, university, high_school, current_city, hometown,
-              relationship_status, website, nickname, birthday, birth_year_visible,
-              gender, custom_gender, pronouns, languages, religious_views, political_views,
-              contact_email, mobile_phone, work_education_privacy, places_privacy,
-              relationship_privacy, basic_info_privacy, contact_info_privacy,
-              workplace_start_month, workplace_start_year, workplace_end_month, workplace_end_year, workplace_current,
-              university_start_month, university_start_year, university_end_month, university_end_year, university_current,
-              college_start_month, college_start_year, college_end_month, college_end_year, college_current,
-              high_school_start_month, high_school_start_year, high_school_end_month, high_school_end_year, high_school_current,
-              relationship_since_month, relationship_since_year
-       FROM user_profile_details WHERE user_id = ?`,
-      [userId]
-    );
-
-    const socialLinks = (await query(
-      `SELECT id, platform, url, position FROM user_social_links WHERE user_id = ? ORDER BY position ASC, id ASC`,
-      [userId]
-    )) as any[];
-
-    const familyMembers = (await query(
-      `SELECT f.id, f.relationship_type, f.display_name, f.related_user_id, f.status, 'forward' AS perspective,
-              u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
-       FROM user_family_members f
-       LEFT JOIN users u ON u.id = f.related_user_id
-       WHERE f.user_id = ? AND (f.status = 'confirmed' OR ? = 1)
-       UNION ALL
-       -- The other side of a confirmed link: someone else added THIS
-       -- profile as their family member and it was accepted, so it must
-       -- also show up here - that's the whole point of confirming it.
-       SELECT f.id, f.relationship_type, NULL AS display_name, f.user_id AS related_user_id, f.status, 'reverse' AS perspective,
-              u.username AS related_username, u.display_name AS related_display_name, u.avatar_url AS related_avatar_url
-       FROM user_family_members f
-       JOIN users u ON u.id = f.user_id
-       WHERE f.related_user_id = ? AND f.status = 'confirmed'
-       ORDER BY id ASC`,
-      [userId, isOwnProfile ? 1 : 0, userId]
-    )) as any[];
     for (const m of familyMembers) {
       m.display_relationship_type =
         m.perspective === 'reverse' ? reverseRelationshipLabel(m.relationship_type) : m.relationship_type;
     }
 
-    // Pending requests where someone else is waiting on THIS user to
-    // confirm the family link - only the owner needs to see these.
-    const familyRequestsIncoming = isOwnProfile
-      ? ((await query(
-          `SELECT f.id, f.relationship_type, u.id AS requester_id, u.username AS requester_username,
-                  u.display_name AS requester_display_name, u.avatar_url AS requester_avatar_url
-           FROM user_family_members f
-           JOIN users u ON u.id = f.user_id
-           WHERE f.related_user_id = ? AND f.status = 'pending'
-           ORDER BY f.id ASC`,
-          [userId]
-        )) as any[])
-      : [];
-
-    const stats = await queryOne(
-      `SELECT
-        (SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_deleted = 0) AS posts_count,
-        (SELECT COUNT(*) FROM friend_requests WHERE (sender_id = ? OR recipient_id = ?) AND status = 'accepted') AS friend_count,
-        (SELECT COUNT(*) FROM follows WHERE followee_id = ?) AS follower_count,
-        (SELECT COUNT(*) FROM follows WHERE follower_id = ?) AS following_count`,
-      [userId, userId, userId, userId, userId]
-    );
-
     let viewerContext: Record<string, any> = {
       isOwnProfile,
-      isFollowing: false,
+      isFollowing: !!follow,
       isFriend: false,
       friendStatus: null as 'accepted' | 'incoming_pending' | 'outgoing_pending' | null,
       canShowFollowButton: canShowFollowButton(user),
       canSendFriendRequest: false,
       canMessage: false,
-      isMessageBlocked: false,
-    };
-
-    if (viewerId && !isOwnProfile) {
-      const follow = await queryOne(
-        'SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?',
-        [viewerId, userId]
-      );
-      viewerContext.isFollowing = !!follow;
-
-      const fr = await queryOne(
-        `SELECT id, sender_id, recipient_id, status FROM friend_requests
-         WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
-         ORDER BY id DESC LIMIT 1`,
-        [viewerId, userId, userId, viewerId]
-      );
-      if (fr && fr.status === 'accepted') {
-        viewerContext.friendStatus = 'accepted';
-        viewerContext.isFriend = true;
-      } else if (fr && fr.status === 'pending') {
-        viewerContext.friendStatus =
-          fr.recipient_id === viewerId ? 'incoming_pending' : 'outgoing_pending';
-        viewerContext.friendRequestId = fr.id;
-      }
-      viewerContext.canSendFriendRequest =
-        !viewerContext.friendStatus && (await canSendFriendRequest(viewerId, user));
-
       // A 'message' scope block (set from Messenger) doesn't hide the
       // profile, but the Message button - and the ability to actually
       // send - must disappear for whichever side is blocked, in both
       // directions.
-      viewerContext.isMessageBlocked = blockScope === 'message';
+      isMessageBlocked: blockScope === 'message',
+    };
 
-      // Friends can always message each other; otherwise this mirrors the
-      // target's message_privacy setting ('everyone' / 'friends_of_friends' /
-      // 'no_one') so the button shows up exactly when starting a thread
-      // would actually be allowed.
-      viewerContext.canMessage =
-        !viewerContext.isMessageBlocked &&
-        (viewerContext.isFriend || (await canMessageUser(viewerId, userId, user.message_privacy || 'everyone')));
+    if (fr && fr.status === 'accepted') {
+      viewerContext.friendStatus = 'accepted';
+      viewerContext.isFriend = true;
+    } else if (fr && fr.status === 'pending') {
+      viewerContext.friendStatus = fr.recipient_id === viewerId ? 'incoming_pending' : 'outgoing_pending';
+      viewerContext.friendRequestId = fr.id;
     }
 
-    // Whole-profile lock: private account + not a friend -> only the basics are shown.
-    const restricted = !(await canViewFullProfile(viewerId, user));
+    if (viewerId && !isOwnProfile) {
+      // Independent of each other - no reason to make one wait on the other.
+      const [sendFriendRequestAllowed, messageAllowed] = await Promise.all([
+        viewerContext.friendStatus ? Promise.resolve(false) : canSendFriendRequest(viewerId, user),
+        viewerContext.isMessageBlocked
+          ? Promise.resolve(false)
+          : viewerContext.isFriend
+            ? Promise.resolve(true)
+            : canMessageUser(viewerId, userId, user.message_privacy || 'everyone'),
+      ]);
+      viewerContext.canSendFriendRequest = sendFriendRequestAllowed;
+      viewerContext.canMessage = messageAllowed;
+    }
 
-    // Per-field Facebook-style audiences (still apply even when not fully restricted).
-    const [showAvatar, showCover, showBio, showFriendsList] = await Promise.all([
-      canViewField(viewerId, user, 'avatar'),
-      canViewField(viewerId, user, 'cover'),
-      canViewField(viewerId, user, 'bio'),
-      canViewField(viewerId, user, 'friends_list'),
+    // These three are all independent lookups keyed off viewerId/userId -
+    // batch them instead of paying for each round trip in sequence.
+    const [restrictedRaw, [showAvatar, showCover, showBio, showFriendsList], showActiveStatus] = await Promise.all([
+      canViewFullProfile(viewerId, user),
+      Promise.all([
+        canViewField(viewerId, user, 'avatar'),
+        canViewField(viewerId, user, 'cover'),
+        canViewField(viewerId, user, 'bio'),
+        canViewField(viewerId, user, 'friends_list'),
+      ]),
+      isOwnProfile ? Promise.resolve(true) : canViewActiveStatus(viewerId, userId, user.active_status_privacy),
     ]);
+    const restricted = !restrictedRaw;
 
     if (!showAvatar) user.avatar_url = null;
     if (!showCover) user.cover_url = null;
@@ -189,7 +204,6 @@ export async function GET(
     // Active status: same rule everywhere it's shown across OneCircle and
     // OneChat - friends-only by default, further narrowable to a subset
     // of friends or off entirely, never visible to anyone else.
-    const showActiveStatus = isOwnProfile || (await canViewActiveStatus(viewerId, userId, user.active_status_privacy));
     if (!showActiveStatus) user.last_active_at = null;
     // The setting itself is only meaningful to the owner (drives the
     // Settings UI) - don't leak it to other viewers.
