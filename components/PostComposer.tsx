@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Image as ImageIcon, X as XIcon, Bold, Italic, Underline, Strikethrough, List, ListOrdered, Loader2 } from 'lucide-react';
 import { AudienceSelector, AudienceValue } from './AudienceSelector';
 import { applyFormatting, FormatMarker, FormattedText } from '@/lib/richText';
+import { probeVideoFile } from '@/lib/media';
 import type { User } from '@/hooks/useAuth';
 
 interface PostComposerProps {
@@ -131,11 +132,17 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
     try {
       // Session lives in an httpOnly cookie, bridged to an Authorization
       // header by middleware.ts - don't read a stale localStorage token.
-      const extraMedia: { url: string; type: string }[] = [];
+      const extraMedia: { url: string; type: string; width?: number | null; height?: number | null; durationSeconds?: number | null }[] = [];
 
       if (media.length) {
         setUploadingMedia(true);
         for (const m of media) {
+          // For video, probe width/height/duration from the browser-decoded
+          // file *before* upload - this is how post_media knows to classify
+          // it as a portrait "reel" vs a landscape "video" later, without
+          // needing ffprobe on the server.
+          const dims = m.type === 'video' ? await probeVideoFile(m.file) : null;
+
           const formData = new FormData();
           formData.append('file', m.file);
           formData.append('type', 'posts');
@@ -148,7 +155,13 @@ export function PostComposer({ user, onCreated, placeholderName }: PostComposerP
             return;
           }
           const uploadData = await uploadRes.json();
-          extraMedia.push({ url: uploadData.url, type: m.type });
+          extraMedia.push({
+            url: uploadData.url,
+            type: m.type,
+            width: dims?.width ?? null,
+            height: dims?.height ?? null,
+            durationSeconds: dims?.duration_seconds ?? null,
+          });
         }
         setUploadingMedia(false);
       }
