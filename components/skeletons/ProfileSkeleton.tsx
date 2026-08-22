@@ -8,20 +8,22 @@ export function ProfileSkeleton({ user, onLogout }: { user: User | null; onLogou
     <div className="min-h-screen" style={{ background: 'var(--oc-paper)' }}>
       <Header user={user} onLogout={onLogout} />
       <main className="max-w-5xl mx-auto px-4 py-6">
-        {/* Cover + avatar + name + sub-nav, mirroring the real profile header */}
+        {/* Cover + avatar + name + stats + sub-nav, mirroring the real profile header */}
         <section className="oc-card overflow-hidden mb-4">
-          <div className="oc-skeleton-dots w-full h-48 sm:h-64 md:h-80 rounded-none" aria-hidden="true" />
+          <div className="oc-skeleton-dots w-full h-56 sm:h-72 md:h-96 rounded-none" aria-hidden="true" />
           <div className="px-5 pb-5">
-            <div className="flex items-end justify-between -mt-12 sm:-mt-14">
+            <div className="flex items-end justify-between -mt-16 sm:-mt-20">
               <Skeleton
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-full shrink-0"
+                className="w-32 h-32 sm:w-40 sm:h-40 rounded-full shrink-0"
                 style={{ border: '4px solid var(--oc-paper-raised)' }}
               />
-              <Skeleton className="w-28 h-9 rounded-full mb-1" />
+              <div className="flex items-center gap-2 mb-1">
+                <Skeleton className="h-9 w-28 rounded-full" />
+                <Skeleton className="h-9 w-24 rounded-full" />
+              </div>
             </div>
             <Skeleton className="h-5 w-52 rounded mt-3" />
             <Skeleton className="h-3.5 w-32 rounded mt-2" />
-            <Skeleton className="h-3.5 w-24 rounded mt-2" />
             <div className="flex gap-4 mt-3">
               <Skeleton className="h-3.5 w-20 rounded" />
               <Skeleton className="h-3.5 w-20 rounded" />
@@ -35,13 +37,15 @@ export function ProfileSkeleton({ user, onLogout }: { user: User | null; onLogou
           </div>
         </section>
 
-        {/* Two-column body: Intro card on the left, composer + posts on the right */}
+        {/* Two-column body: Intro/Photos/Friends preview cards on the left,
+            composer + timeline posts on the right - matches the real
+            aside/main split below (see the "Left column" comment there). */}
         <div className="flex flex-col lg:flex-row gap-4 items-start">
           <aside className="w-full lg:w-[340px] shrink-0 space-y-4 order-2 lg:order-1">
             <div className="oc-card p-5">
               <Skeleton className="h-4 w-16 rounded mb-4" />
               <div className="space-y-3">
-                {[0, 1, 2, 3].map((i) => (
+                {[0, 1, 2, 3, 4].map((i) => (
                   <div key={i} className="flex items-center gap-2.5">
                     <Skeleton className="w-4 h-4 rounded shrink-0" />
                     <Skeleton className="h-3.5 flex-1 rounded" />
@@ -49,11 +53,31 @@ export function ProfileSkeleton({ user, onLogout }: { user: User | null; onLogou
                 ))}
               </div>
             </div>
+
             <div className="oc-card p-5">
-              <Skeleton className="h-4 w-20 rounded mb-3" />
+              <div className="flex items-center justify-between mb-3">
+                <Skeleton className="h-4 w-16 rounded" />
+                <Skeleton className="h-3.5 w-20 rounded" />
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <Skeleton key={i} className="aspect-square rounded-lg" />
+                ))}
+              </div>
+            </div>
+
+            <div className="oc-card p-5">
+              <div className="flex items-center justify-between mb-1">
+                <Skeleton className="h-4 w-16 rounded" />
+                <Skeleton className="h-3.5 w-20 rounded" />
+              </div>
+              <Skeleton className="h-3 w-16 rounded mt-1 mb-3" />
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i}>
+                    <Skeleton className="aspect-square rounded-lg mb-1" />
+                    <Skeleton className="h-3 w-full rounded" />
+                  </div>
                 ))}
               </div>
             </div>
