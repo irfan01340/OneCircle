@@ -51,9 +51,10 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     if (post.privacy === 'specific' || post.privacy === 'except') {
       post.audience = await getAudience(post.id);
     }
-    post.extra_media = await query('SELECT media_url, media_type FROM post_media WHERE post_id = ? ORDER BY position ASC', [
-      postId,
-    ]);
+    post.extra_media = await query(
+      'SELECT id AS media_id, media_url, media_type, width, height, duration_seconds FROM post_media WHERE post_id = ? ORDER BY position ASC',
+      [postId]
+    );
     post.tagged_users = await query(
       `SELECT u.id, u.username, u.display_name FROM photo_tags pt
        JOIN users u ON u.id = pt.tagged_user_id
@@ -148,14 +149,13 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
 
     if (editingMedia) {
       await query('DELETE FROM post_media WHERE post_id = ?', [postId]);
-      const extraMedia = body.extraMedia as { url: string; type?: string }[];
+      const extraMedia = body.extraMedia as { url: string; type?: string; width?: number | null; height?: number | null; durationSeconds?: number | null }[];
       for (let i = 0; i < extraMedia.length; i++) {
-        await query('INSERT INTO post_media (post_id, media_url, media_type, position) VALUES (?, ?, ?, ?)', [
-          postId,
-          extraMedia[i].url,
-          extraMedia[i].type || 'image',
-          i,
-        ]);
+        const m = extraMedia[i];
+        await query(
+          'INSERT INTO post_media (post_id, media_url, media_type, position, width, height, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [postId, m.url, m.type || 'image', i, m.width ?? null, m.height ?? null, m.durationSeconds ?? null]
+        );
       }
       const postType = extraMedia.length > 1 ? 'album' : extraMedia.length === 1 ? (extraMedia[0].type === 'video' ? 'video' : 'photo') : undefined;
       if (postType) await query('UPDATE posts SET post_type = ? WHERE id = ?', [postType, postId]);
