@@ -13,7 +13,54 @@ import { ReactionsModal } from './ReactionsModal';
 import { MediaLightbox } from './MediaLightbox';
 import { OptimizedImage } from './OptimizedImage';
 import { FormattedText, applyFormatting, FormatMarker } from '@/lib/richText';
-import { Bold, Italic, Underline, Strikethrough, List as ListIcon, ListOrdered } from 'lucide-react';
+import { Bold, Italic, Underline, Strikethrough, List as ListIcon, ListOrdered, Play } from 'lucide-react';
+import { classifyVideo, formatDuration } from '@/lib/media';
+
+/** Video thumbnail used inside a post's media grid. Videos don't play
+ *  inline in the feed anymore - tapping one navigates to the dedicated
+ *  reel/video viewer page (classifyVideo already decided which, before
+ *  this ever renders), matching "clicking on these videos should play on
+ *  the intended pages" instead of every feed card growing a live decoder. */
+function VideoThumb({
+  url,
+  href,
+  durationSeconds,
+  compact,
+}: {
+  url: string;
+  href?: string;
+  durationSeconds?: number | null;
+  compact?: boolean;
+}) {
+  const content = (
+    <div className="relative w-full h-full">
+      <video src={url} className="w-full h-full object-cover" muted playsInline preload="metadata" />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+        <div
+          className={`rounded-full flex items-center justify-center ${compact ? 'w-9 h-9' : 'w-14 h-14'}`}
+          style={{ background: 'rgba(0,0,0,0.55)' }}
+        >
+          <Play size={compact ? 16 : 24} className="text-white ml-0.5" fill="white" />
+        </div>
+      </div>
+      {durationSeconds != null && (
+        <span
+          className="absolute bottom-1.5 right-1.5 text-[11px] font-semibold text-white px-1.5 py-0.5 rounded"
+          style={{ background: 'rgba(0,0,0,0.6)' }}
+        >
+          {formatDuration(durationSeconds)}
+        </span>
+      )}
+    </div>
+  );
+  return href ? (
+    <Link href={href} className="block w-full h-full">
+      {content}
+    </Link>
+  ) : (
+    content
+  );
+}
 
 const AUDIENCE_ICON: Record<string, React.ReactNode> = {
   public: <Globe size={12} />,
@@ -32,7 +79,7 @@ interface PostProps {
   publicId?: string | null;
   content: string;
   mediaUrl?: string;
-  extraMedia?: { media_url: string; media_type: string }[];
+  extraMedia?: { media_id?: number; media_url: string; media_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null }[];
   linkUrl?: string | null;
   linkTitle?: string | null;
   linkDescription?: string | null;
@@ -273,10 +320,23 @@ export function Post({
   // Unified media list: legacy single-image posts only set mediaUrl, newer
   // posts (multi photo/video) put everything in extraMedia. Combine once so
   // rendering/lightbox don't have to special-case "is this the old shape".
-  const allMedia: { url: string; type: 'image' | 'video' }[] = extraMedia.length
-    ? extraMedia.map((m) => ({ url: m.media_url, type: (m.media_type as 'image' | 'video') || 'image' }))
+  const allMedia: {
+    url: string;
+    type: 'image' | 'video';
+    mediaId?: number;
+    href?: string;
+    durationSeconds?: number | null;
+  }[] = extraMedia.length
+    ? extraMedia.map((m) => {
+        const type = (m.media_type as 'image' | 'video') || 'image';
+        const href =
+          type === 'video' && m.media_id
+            ? `/${classifyVideo(m) === 'reel' ? 'reels' : 'videos'}/${m.media_id}`
+            : undefined;
+        return { url: m.media_url, type, mediaId: m.media_id, href, durationSeconds: m.duration_seconds };
+      })
     : mediaUrl
-    ? [{ url: mediaUrl, type: 'image' }]
+    ? [{ url: mediaUrl, type: 'image' as const }]
     : [];
 
   return (
@@ -472,13 +532,13 @@ export function Post({
             <div
               className="relative mb-4 rounded-lg overflow-hidden cursor-pointer h-96"
               style={{ background: 'var(--oc-line)' }}
-              onClick={() => setLightboxIndex(0)}
+              onClick={() => (allMedia[0].type !== 'video' ? setLightboxIndex(0) : undefined)}
             >
               {/* content-visibility lets the browser skip layout/paint work
                   for post media far below the fold - cheap, dependency-free
                   virtualization for the feed list (see components/Feed.tsx). */}
               {allMedia[0].type === 'video' ? (
-                <video src={allMedia[0].url} className="w-full h-full object-cover" controls />
+                <VideoThumb url={allMedia[0].url} href={allMedia[0].href} durationSeconds={allMedia[0].durationSeconds} />
               ) : (
                 <OptimizedImage src={allMedia[0].url} alt="post media" className="object-cover" priority={false} />
               )}
@@ -491,10 +551,10 @@ export function Post({
                   key={i}
                   className="relative w-full h-40 cursor-pointer"
                   style={{ background: 'var(--oc-line)' }}
-                  onClick={() => setLightboxIndex(i)}
+                  onClick={() => (m.type !== 'video' ? setLightboxIndex(i) : undefined)}
                 >
                   {m.type === 'video' ? (
-                    <video src={m.url} className="w-full h-full object-cover" muted />
+                    <VideoThumb url={m.url} href={m.href} durationSeconds={m.durationSeconds} compact />
                   ) : (
                     <OptimizedImage src={m.url} alt="" className="object-cover" sizes="300px" />
                   )}

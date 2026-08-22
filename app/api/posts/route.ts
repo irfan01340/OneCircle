@@ -147,9 +147,10 @@ export async function POST(request: NextRequest) {
 
     if (extraMedia?.length) {
       for (let i = 0; i < extraMedia.length; i++) {
+        const m = extraMedia[i];
         await query(
-          'INSERT INTO post_media (post_id, media_url, media_type, position) VALUES (?, ?, ?, ?)',
-          [postId, extraMedia[i].url, extraMedia[i].type || 'image', i]
+          'INSERT INTO post_media (post_id, media_url, media_type, position, width, height, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [postId, m.url, m.type || 'image', i, m.width ?? null, m.height ?? null, m.durationSeconds ?? null]
         );
       }
     }

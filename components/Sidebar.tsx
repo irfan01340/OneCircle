@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Users, Clock, Bookmark, CalendarDays, Circle as CircleIcon } from 'lucide-react';
+import { Users, Clock, Bookmark, CalendarDays, Circle as CircleIcon, Clapperboard, Film } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { OptimizedImage } from './OptimizedImage';
 
@@ -12,6 +12,8 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: { label: string; href: string; Icon: any }[] = [
+  { label: 'Reels', href: '/reels', Icon: Film },
+  { label: 'Videos', href: '/videos', Icon: Clapperboard },
   { label: 'Memories', href: '/memories', Icon: Clock },
   { label: 'Saved', href: '/saved', Icon: Bookmark },
   { label: 'Events', href: '/events', Icon: CalendarDays },
@@ -80,7 +82,7 @@ export function Sidebar({ user }: SidebarProps) {
         </Link>
 
         {NAV_ITEMS.map(({ label, href, Icon }) => {
-          const active = pathname === href;
+          const active = pathname === href || pathname?.startsWith(`${href}/`);
           return (
             <Link
               key={label}
