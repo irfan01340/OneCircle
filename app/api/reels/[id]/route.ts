@@ -5,8 +5,7 @@ import { getSingleVideo } from '@/lib/videoFeedQueries';
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const mediaId = Number(id);
-    if (!Number.isInteger(mediaId) || mediaId <= 0) {
+    if (!id) {
       return NextResponse.json({ error: 'Invalid reel id' }, { status: 400 });
     }
 
@@ -14,7 +13,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const decoded = token ? verifyToken(token) : null;
     const viewerId = decoded?.id ?? 0;
 
-    const item = await getSingleVideo(mediaId, viewerId);
+    const item = await getSingleVideo(id, viewerId);
     if (!item) return NextResponse.json({ error: 'Reel not found' }, { status: 404 });
 
     return NextResponse.json({ item });

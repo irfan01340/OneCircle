@@ -329,9 +329,12 @@ export function Post({
   }[] = extraMedia.length
     ? extraMedia.map((m) => {
         const type = (m.media_type as 'image' | 'video') || 'image';
+        // Reels/videos are posts under the hood, so the deep link uses this
+        // post's own opaque public_id (same as /post/[id]) instead of the
+        // guessable numeric media_id.
         const href =
           type === 'video' && m.media_id
-            ? `/${classifyVideo(m) === 'reel' ? 'reels' : 'videos'}/${m.media_id}`
+            ? `/${classifyVideo(m) === 'reel' ? 'reels' : 'videos'}/${publicId || id}`
             : undefined;
         return { url: m.media_url, type, mediaId: m.media_id, href, durationSeconds: m.duration_seconds };
       })

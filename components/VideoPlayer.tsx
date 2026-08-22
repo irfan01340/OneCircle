@@ -194,15 +194,22 @@ export function VideoPlayer({
           >
             <div className="h-full" style={{ width: `${progress * 100}%`, background: '#fff' }} />
           </div>
+          {/* Always visible (not tied to showControls) - it used to fade to
+              opacity-0 by default since reel variant starts with
+              showControls=false, so the tap target was invisible and
+              effectively "not working" until the viewer had already tapped
+              elsewhere once. Muted-state affordance needs to be visible
+              immediately since reels autoplay muted. z-10 + a bigger tap
+              target so it never loses the click to the container's
+              play/pause handler or an overlapping overlay. */}
           <button
+            type="button"
             onClick={toggleMute}
             aria-label={muted ? 'Unmute' : 'Mute'}
-            className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center transition-opacity ${
-              showControls ? 'opacity-100' : 'opacity-0'
-            }`}
-            style={{ background: 'rgba(0,0,0,0.45)' }}
+            className="absolute top-3 right-3 z-10 w-11 h-11 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.5)' }}
           >
-            {muted ? <VolumeX size={18} className="text-white" /> : <Volume2 size={18} className="text-white" />}
+            {muted ? <VolumeX size={20} className="text-white" /> : <Volume2 size={20} className="text-white" />}
           </button>
         </>
       )}
