@@ -18,8 +18,15 @@ const ALLOWED_MIME_MESSAGES = [
   'audio/mp4',
 ];
 const ALLOWED_MIME_POSTS = [...ALLOWED_MIME, ...VIDEO_MIME];
-const MAX_BYTES = 15 * 1024 * 1024; // 15MB
-const MAX_BYTES_VIDEO = 60 * 1024 * 1024; // 60MB for message video/voice
+// Bumped alongside the new direct-to-Blob upload path (see
+// app/api/upload/blob/route.ts + lib/uploadFile.ts) - this route now only
+// runs as a fallback (local dev without BLOB_READ_WRITE_TOKEN, or if the
+// direct-to-Blob request itself fails), so raise its own limits to match.
+// Note: in production this route is still subject to Vercel's ~4.5MB
+// Serverless Function request-body cap regardless of these numbers - that
+// cap is exactly why the direct-to-Blob path is now the primary route.
+const MAX_BYTES = 25 * 1024 * 1024; // 25MB
+const MAX_BYTES_VIDEO = 500 * 1024 * 1024; // 500MB for post/reel/message video
 
 // Vercel's serverless filesystem is read-only/ephemeral in production, so any
 // file written to /public/uploads there disappears on the next deploy/cold
