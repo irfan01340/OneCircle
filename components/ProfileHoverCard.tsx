@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal, UserPlus, UserCheck, MessageCircle, Clock } from 'lucide-react';
 import { refreshFriendState } from '@/lib/friendEvents';
 import { ReportModal } from './ReportModal';
+import { useAuth } from '@/hooks/useAuth';
+import { primeSWRCache } from '@/hooks/useSWRLite';
 
 interface Summary {
   id: number;
@@ -44,6 +46,29 @@ export function ProfileHoverCard({
   const [showReport, setShowReport] = useState(false);
   const closeTimer = useRef<any>(null);
   const openTimer = useRef<any>(null);
+  const { user: currentUser } = useAuth();
+  const profilePrefetched = useRef(false);
+
+  // Fires the profile page's own fetch early - on hover-intent (desktop)
+  // or as soon as a tap starts (touch, which has no hover) - and drops the
+  // result straight into the same stale-while-revalidate cache keyed the
+  // same way the profile page reads it. By the time navigation actually
+  // lands, /profile/[username] usually finds the data already sitting in
+  // cache instead of starting its fetch from zero, which is most of what
+  // "loads lazily on click" actually feels like.
+  const prefetchProfile = useCallback(() => {
+    if (profilePrefetched.current || !currentUser) return;
+    profilePrefetched.current = true;
+    const key = `profile:${currentUser.id}:${username}`;
+    fetch(`/api/users/${username}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) primeSWRCache(key, data);
+      })
+      .catch(() => {
+        profilePrefetched.current = false;
+      });
+  }, [currentUser, username]);
 
   const load = async () => {
     if (summary || loading) return;
@@ -57,6 +82,7 @@ export function ProfileHoverCard({
   };
 
   const scheduleOpen = () => {
+    prefetchProfile();
     if (closeTimer.current) clearTimeout(closeTimer.current);
     openTimer.current = setTimeout(() => {
       setOpen(true);
@@ -97,6 +123,7 @@ export function ProfileHoverCard({
       className="relative inline-block"
       onMouseEnter={scheduleOpen}
       onMouseLeave={scheduleClose}
+      onPointerDown={prefetchProfile}
     >
       {children}
 
