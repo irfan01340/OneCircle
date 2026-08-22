@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Settings, HelpCircle, Moon, Sun, MessageSquareWarning, LogOut, ShieldCheck } from 'lucide-react';
 import type { User } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
+import { primeSWRCache } from '@/hooks/useSWRLite';
 
 interface AccountMenuProps {
   user: User;
@@ -59,6 +60,12 @@ export function AccountMenu({ user, open, onClose, onLogout, placement = 'header
       <Link
         href={`/profile/${user.username}`}
         onClick={onClose}
+        onMouseEnter={() =>
+          fetch(`/api/users/${user.username}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => data && primeSWRCache(`profile:${user.id}:${user.username}`, data))
+            .catch(() => {})
+        }
         className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-black/5 transition-colors"
         role="menuitem"
       >

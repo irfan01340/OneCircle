@@ -10,6 +10,7 @@ import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
 import { useActiveStatusPolling } from '@/lib/activeStatus';
 import { onFriendStateChanged } from '@/lib/friendEvents';
+import { primeSWRCache } from '@/hooks/useSWRLite';
 import { onConversationsChanged } from '@/lib/chatEvents';
 import { chatFetch, isChatLocked, onChatLockChanged } from '@/lib/chatDevice';
 
@@ -403,6 +404,12 @@ export function Header({ user, onLogout }: HeaderProps) {
               aria-label="Profile"
               className="relative flex-1 flex items-center justify-center py-2.5 border-b-2"
               style={{ borderColor: pathname === `/profile/${user.username}` ? 'var(--oc-violet)' : 'transparent' }}
+              onPointerDown={() =>
+                fetch(`/api/users/${user.username}`)
+                  .then((res) => (res.ok ? res.json() : null))
+                  .then((data) => data && primeSWRCache(`profile:${user.id}:${user.username}`, data))
+                  .catch(() => {})
+              }
             >
               <span className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center" style={{ background: 'var(--oc-line)' }}>
                 <img
