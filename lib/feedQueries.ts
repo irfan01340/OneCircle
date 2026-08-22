@@ -39,7 +39,7 @@ export async function attachMediaAndShares(posts: any[]) {
   // which only makes the wait feel shorter).
   const [media, tags, originals, reactionRows] = await Promise.all([
     query(
-      `SELECT post_id, media_url, media_type FROM post_media WHERE post_id IN (${placeholders}) ORDER BY position ASC`,
+      `SELECT id AS media_id, post_id, media_url, media_type, width, height, duration_seconds FROM post_media WHERE post_id IN (${placeholders}) ORDER BY position ASC`,
       ids
     ) as Promise<any[]>,
     // Tagged people ("with X and Y") - confirmed post tags only, one shared
