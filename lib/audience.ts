@@ -20,7 +20,7 @@ export async function saveAudience(postId: number, input: AudienceInput) {
 
   const userIds = Array.from(new Set(input.userIds || []));
   for (const uid of userIds) {
-    await query('INSERT IGNORE INTO post_audience_users (post_id, user_id) VALUES (?, ?)', [
+    await query('INSERT INTO post_audience_users (post_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING', [
       postId,
       uid,
     ]);

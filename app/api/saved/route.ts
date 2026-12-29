@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
 
     await query(
       `INSERT INTO saved_items (user_id, item_type, item_id) VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE created_at = created_at`,
+       ON CONFLICT (user_id, item_type, item_id) DO NOTHING`,
       [viewerId, itemType, itemId]
     );
 

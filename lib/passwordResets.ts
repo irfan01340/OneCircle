@@ -66,7 +66,7 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 export async function recentRequestCount(userId: number): Promise<number> {
   const row = await queryOne(
     `SELECT COUNT(*) as cnt FROM password_resets
-     WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 HOUR)`,
+     WHERE user_id = ? AND created_at > (NOW() - INTERVAL '1 hour')`,
     [userId]
   );
   return row ? Number((row as any).cnt) : 0;
@@ -88,7 +88,7 @@ export async function createPasswordReset(
   await query(
     `INSERT INTO password_resets
        (id, user_id, code_hash, link_token_hash, expires_at, ip_address)
-     VALUES (?, ?, ?, ?, NOW() + INTERVAL ? MINUTE, ?)`,
+     VALUES (?, ?, ?, ?, NOW() + make_interval(mins => ?), ?)`,
     [id, userId, codeHash, linkTokenHash, CODE_TTL_MINUTES, ipAddress]
   );
 
@@ -131,7 +131,7 @@ export async function verifyCode(
     const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
     await query(
       `UPDATE password_resets
-       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
+       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + make_interval(mins => ?)' : 'locked_until'}
        WHERE id = ?`,
       shouldLock ? [attempts, LOCKOUT_MINUTES, id] : [attempts, id]
     );
@@ -164,7 +164,7 @@ export async function verifyLinkToken(
     const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
     await query(
       `UPDATE password_resets
-       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
+       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + make_interval(mins => ?)' : 'locked_until'}
        WHERE id = ?`,
       shouldLock ? [attempts, LOCKOUT_MINUTES, id] : [attempts, id]
     );

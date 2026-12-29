@@ -44,7 +44,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     where += ` AND m.message_type IN ('image','video','gif','sticker')`;
   } else {
     // links: a plain text message containing a URL, or a shared link card.
-    where += ` AND ((m.message_type = 'text' AND m.body REGEXP '(https?://|www\\\\.)[^ ]+')
+    where += ` AND ((m.message_type = 'text' AND m.body ~ '(https?://|www\\.)[^ ]+')
                   OR (m.message_type IN ('share','link') AND (m.share_type = 'link' OR m.share_type IS NULL)))`;
   }
   // Skip view-once media the viewer hasn't (or can't) reopen - it isn't

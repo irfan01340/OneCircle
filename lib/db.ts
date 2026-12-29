@@ -1,50 +1,195 @@
-import mysql from 'mysql2/promise';
+import { Pool, types, type PoolClient } from 'pg';
 
-let pool: any = null;
-let poolInitialized = false;
+// MySQL returned BIGINT/DECIMAL columns as JS numbers and the app relies on
+// that (ids compared with ===, COUNT(*) rendered directly). Keep the same shape.
+types.setTypeParser(types.builtins.INT8, (value) => Number(value));
+types.setTypeParser(types.builtins.NUMERIC, (value) => Number(value));
 
-function createPool() {
-  if (poolInitialized) return pool;
-  poolInitialized = true;
+// Tables whose primary key is not an auto-incrementing `id` column, so an
+// INSERT into them cannot use RETURNING id to recover the new row id.
+const TABLES_WITHOUT_ID = new Set([
+  'active_status_exceptions',
+  'blocks',
+  'follows',
+  'message_deletes',
+  'message_deliveries',
+  'conversation_participants',
+  'story_views',
+  'typing_status',
+  'user_chat_pins',
+  'user_profile_details',
+]);
 
-  if (!process.env.DB_HOST) {
-    return null;
+const globalForDb = globalThis as unknown as { __oneCirclePool?: Pool };
+
+function getDatabaseUrl(): string {
+  const url = process.env.DATABASE_URL || process.env.PRISMA_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      'Database is not configured. Set DATABASE_URL to your Prisma Postgres connection string (starts with postgres://).'
+    );
   }
-
-  const dbConfig: any = {
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME || 'defaultdb',
-    port: parseInt(process.env.DB_PORT || '3306'),
-    waitForConnections: true,
-    // 5 was a hard ceiling on concurrent requests: with 10 people loading
-    // the feed at once, request #6 queued behind whichever of the first 5
-    // finished first. Raised to a value that comfortably covers a single
-    // server instance's concurrency without overwhelming a small managed
-    // MySQL plan; override with DB_POOL_SIZE if your plan's connection
-    // limit is smaller.
-    connectionLimit: parseInt(process.env.DB_POOL_SIZE || '20'),
-    queueLimit: 0,
-  };
-
-  if (dbConfig.host !== 'localhost' && dbConfig.host !== '127.0.0.1') {
-    dbConfig.ssl = {
-      rejectUnauthorized: false,
-    };
+  if (url.startsWith('prisma+postgres://')) {
+    throw new Error(
+      'DATABASE_URL uses the prisma+postgres:// scheme, which cannot be dialed directly. Copy the standard PostgreSQL connection string (starts with postgres://) from the Prisma Postgres dashboard.'
+    );
   }
-
-  try {
-    pool = mysql.createPool(dbConfig);
-    return pool;
-  } catch (error) {
-    console.error('Database pool error:', error);
-    pool = null;
-    return null;
+  if (!url.startsWith('postgres://') && !url.startsWith('postgresql://')) {
+    throw new Error('DATABASE_URL must be a PostgreSQL connection string (postgres://...).');
   }
+  return url;
 }
 
-export async function query(sql: string, values?: any[]) {
+function createPool(): Pool {
+  const connectionString = getDatabaseUrl();
+  // libpq-compatible sslmode handling: `sslmode=require` (what Prisma Postgres
+  // gives you) then maps to an encrypted connection without pinning a CA.
+  const poolUrl = /[?&]uselibpqcompat=/.test(connectionString)
+    ? connectionString
+    : connectionString + (connectionString.includes('?') ? '&' : '?') + 'uselibpqcompat=true';
+
+  const pool = new Pool({
+    connectionString: poolUrl,
+    // Prisma Postgres already pools connections server-side; keep the per-
+    // instance pool modest so serverless instances don't exhaust the limit.
+    max: parseInt(process.env.DB_POOL_SIZE || '10', 10),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: true,
+  });
+
+  pool.on('error', (error) => {
+    console.error('Database pool error:', error.message);
+  });
+
+  return pool;
+}
+
+function getPool(): Pool {
+  if (!globalForDb.__oneCirclePool) {
+    globalForDb.__oneCirclePool = createPool();
+  }
+  return globalForDb.__oneCirclePool;
+}
+
+/** Closes the shared pool (used by one-off scripts and health checks). */
+export async function closePool() {
+  const pool = globalForDb.__oneCirclePool;
+  globalForDb.__oneCirclePool = undefined;
+  if (pool) await pool.end();
+}
+
+/**
+ * Translates the MySQL-flavoured SQL used across the app into PostgreSQL:
+ * backtick-quoted identifiers become double-quoted identifiers and `?`
+ * placeholders become `$1, $2, ...`. Quoted strings and comments are copied
+ * verbatim so a literal `?` inside them is never treated as a placeholder.
+ */
+export function toPostgresSql(sql: string): { text: string; placeholders: number } {
+  let out = '';
+  let placeholder = 0;
+  let i = 0;
+  const len = sql.length;
+
+  while (i < len) {
+    const ch = sql[i];
+
+    if (ch === "'") {
+      out += ch;
+      i++;
+      while (i < len) {
+        const c = sql[i];
+        out += c;
+        if (c === "'") {
+          if (sql[i + 1] === "'") {
+            out += "'";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      out += ch;
+      i++;
+      while (i < len) {
+        out += sql[i];
+        if (sql[i] === '"') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === '-' && sql[i + 1] === '-') {
+      while (i < len && sql[i] !== '\n') out += sql[i++];
+      continue;
+    }
+
+    if (ch === '/' && sql[i + 1] === '*') {
+      out += '/*';
+      i += 2;
+      while (i < len && !(sql[i] === '*' && sql[i + 1] === '/')) out += sql[i++];
+      out += '*/';
+      i += 2;
+      continue;
+    }
+
+    if (ch === '`') {
+      out += '"';
+      i++;
+      continue;
+    }
+
+    if (ch === '?') {
+      placeholder += 1;
+      out += `$${placeholder}`;
+      i++;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return { text: out, placeholders: placeholder };
+}
+
+function firstKeyword(sql: string): string {
+  const stripped = sql
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ')
+    .trim();
+  const match = stripped.match(/^([a-zA-Z]+)/);
+  return match ? match[1].toLowerCase() : '';
+}
+
+function normalizeError(error: any) {
+  if (!error || typeof error !== 'object') return error;
+  const pgCode = error.code;
+  if (pgCode === '23505') {
+    // Code that used to catch mysql2's duplicate-key error keeps working.
+    error.pgCode = pgCode;
+    error.code = 'ER_DUP_ENTRY';
+    error.errno = 1062;
+  } else if (pgCode === '23503') {
+    error.pgCode = pgCode;
+    error.code = 'ER_NO_REFERENCED_ROW_2';
+    error.errno = 1452;
+  }
+  return error;
+}
+
+type Queryable = Pick<PoolClient, 'query'>;
+
+async function runSql(client: Queryable, sql: string, values?: any[]): Promise<any> {
   if (values) {
     const badIdx = values.findIndex((v) => v === undefined);
     if (badIdx !== -1) {
@@ -52,76 +197,95 @@ export async function query(sql: string, values?: any[]) {
       throw new Error(`Bind parameter at index ${badIdx} is undefined. SQL: ${sql.slice(0, 120)}...`);
     }
   }
+
   const startedAt = Date.now();
+  const { text: translated, placeholders } = toPostgresSql(sql.replace(/;\s*$/, ''));
+  const params = values || [];
+
+  if (placeholders !== params.length) {
+    console.error(
+      `[v0] Placeholder mismatch: SQL has ${placeholders} placeholders but got ${params.length} values\nSQL: ${sql.slice(0, 300)}`
+    );
+  }
+
+  const keyword = firstKeyword(translated);
+
   try {
-    const currentPool = pool || createPool();
-    if (!currentPool) {
-      throw new Error('Database pool not available');
+    let result;
+    let output: any;
+
+    if (keyword === 'insert') {
+      const table = (translated.match(/^\s*insert\s+into\s+"?([a-zA-Z_][a-zA-Z0-9_]*)"?/i)?.[1] || '').toLowerCase();
+      const hasReturning = /\breturning\b/i.test(translated);
+      const wantsInsertId = !hasReturning && table && !TABLES_WITHOUT_ID.has(table);
+
+      result = await client.query(wantsInsertId ? `${translated} RETURNING id` : translated, params);
+
+      if (wantsInsertId) {
+        output = {
+          insertId: result.rows[0]?.id ?? 0,
+          affectedRows: result.rowCount ?? 0,
+          rows: result.rows,
+        };
+      } else if (hasReturning) {
+        output = result.rows;
+      } else {
+        output = { insertId: 0, affectedRows: result.rowCount ?? 0, rows: result.rows };
+      }
+    } else if (keyword === 'update' || keyword === 'delete') {
+      result = await client.query(translated, params);
+      output = /\breturning\b/i.test(translated)
+        ? result.rows
+        : { insertId: 0, affectedRows: result.rowCount ?? 0, rows: result.rows };
+    } else {
+      result = await client.query(translated, params);
+      output = result.rows;
     }
-    const connection = await currentPool.getConnection();
-    const [results] = await connection.execute(sql, values || []);
-    connection.release();
+
     const ms = Date.now() - startedAt;
     if (ms > 200) {
       // Cheap early-warning system: a query that's fine at dev-data volume
       // can become the slowest thing on the page once a table has real
       // rows. This doesn't replace EXPLAIN, but it tells you where to point it.
-      console.warn(`[slow query] ${ms}ms :: ${sql.replace(/\s+/g, ' ').slice(0, 200)}`);
+      console.warn(`[slow query] ${ms}ms :: ${translated.replace(/\s+/g, ' ').slice(0, 200)}`);
     }
-    return results;
+    return output;
   } catch (error) {
-    console.error('Database query error:', error);
-    throw error;
+    console.error('Database query error:', normalizeError(error));
+    console.error('SQL:', translated.slice(0, 500), '\nvalues:', params);
+    throw normalizeError(error);
   }
 }
 
-// Same as query(), but uses mysql2's text protocol (connection.query()) instead
-// of the prepared/binary protocol (connection.execute()) - values are escaped
-// and inlined into the SQL client-side rather than bound server-side via
-// COM_STMT_PREPARE/EXECUTE. Reach for this only when a query legitimately
-// trips up the prepared-statement path (e.g. multi-CTE queries hitting
-// "ER_WRONG_ARGUMENTS: Incorrect arguments to mysqld_stmt_execute" against
-// managed MySQL providers with flaky prepared-statement support for WITH
-// clauses) - execute() is the right default everywhere else.
-export async function queryUnprepared(sql: string, values?: any[]) {
-  if (values) {
-    const badIdx = values.findIndex((v) => v === undefined);
-    if (badIdx !== -1) {
-      console.error('Query called with undefined bind param at index', badIdx, '\nSQL:', sql, '\nvalues:', values);
-      throw new Error(`Bind parameter at index ${badIdx} is undefined. SQL: ${sql.slice(0, 120)}...`);
-    }
-  }
-  const startedAt = Date.now();
-  try {
-    const currentPool = pool || createPool();
-    if (!currentPool) {
-      throw new Error('Database pool not available');
-    }
-    const connection = await currentPool.getConnection();
-    const [results] = await connection.query(sql, values || []);
-    connection.release();
-    const ms = Date.now() - startedAt;
-    if (ms > 200) {
-      console.warn(`[slow query, unprepared] ${ms}ms :: ${sql.replace(/\s+/g, ' ').slice(0, 200)}`);
-    }
-    return results;
-  } catch (error) {
-    console.error('Database query error (unprepared):', error);
-    throw error;
-  }
+export async function query(sql: string, values?: any[]): Promise<any> {
+  const pool = getPool();
+  return runSql(pool, sql, values);
 }
 
-export async function queryOne(sql: string, values?: any[]) {
+export async function queryUnprepared(sql: string, values?: any[]): Promise<any> {
+  return query(sql, values);
+}
+
+export async function queryOne(sql: string, values?: any[]): Promise<any> {
   const results = await query(sql, values);
   return (results as any[])[0] || null;
 }
 
+/**
+ * MySQL-style connection handle: each call resolves to `[result]` so code
+ * written for mysql2's `execute()` destructuring keeps working.
+ */
 export async function getConnection() {
-  const currentPool = pool || createPool();
-  if (!currentPool) {
-    throw new Error('Database pool not available');
-  }
-  return currentPool.getConnection();
+  const client = await getPool().connect();
+  const wrap = async (sql: string, values?: any[]) => [await runSql(client, sql, values)] as [any];
+  return {
+    execute: wrap,
+    query: wrap,
+    beginTransaction: () => client.query('BEGIN'),
+    commit: () => client.query('COMMIT'),
+    rollback: () => client.query('ROLLBACK'),
+    release: () => client.release(),
+  };
 }
 
-export { createPool };
+export { getPool };

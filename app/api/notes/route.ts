@@ -74,8 +74,8 @@ export async function POST(request: NextRequest) {
   await query(
     `INSERT INTO notes (user_id, text, emoji, expires_at, created_at, updated_at)
      VALUES (?, ?, ?, ?, NOW(), NOW())
-     ON DUPLICATE KEY UPDATE text = VALUES(text), emoji = VALUES(emoji),
-       expires_at = VALUES(expires_at), created_at = NOW(), updated_at = NOW()`,
+     ON CONFLICT (user_id) DO UPDATE SET text = EXCLUDED.text, emoji = EXCLUDED.emoji,
+       expires_at = EXCLUDED.expires_at, created_at = NOW(), updated_at = NOW()`,
     [decoded.id, text, emoji, expiresAt]
   );
 

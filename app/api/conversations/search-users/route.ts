@@ -36,12 +36,12 @@ export async function GET(request: NextRequest) {
      FROM users u
      WHERE u.status = 'active'
        AND u.id != ?
-       AND (u.username LIKE ? OR u.display_name LIKE ?)
+       AND (u.username ILIKE ? OR u.display_name ILIKE ?)
        AND NOT EXISTS (
          SELECT 1 FROM blocks b
          WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?)
        )
-     ORDER BY (u.username LIKE ? OR u.display_name LIKE ?) DESC, CHAR_LENGTH(u.display_name) ASC
+     ORDER BY (u.username ILIKE ? OR u.display_name ILIKE ?) DESC, CHAR_LENGTH(u.display_name) ASC
      LIMIT 40`,
     [decoded.id, decoded.id, decoded.id, like, like, decoded.id, decoded.id, startsWith, startsWith]
   )) as any[];

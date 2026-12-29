@@ -153,7 +153,7 @@ export async function POST(request: NextRequest) {
     try {
       result = await query(
         `INSERT INTO stories (user_id, media_url, caption, visibility, expires_at, public_id)
-         VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR), ?)`,
+         VALUES (?, ?, ?, ?, NOW() + INTERVAL '24 hours', ?)`,
         [decoded.id, mediaUrl, caption || null, resolvedVisibility, publicId]
       );
     } catch {
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
       publicId = generateStoryPublicId();
       result = await query(
         `INSERT INTO stories (user_id, media_url, caption, visibility, expires_at, public_id)
-         VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR), ?)`,
+         VALUES (?, ?, ?, ?, NOW() + INTERVAL '24 hours', ?)`,
         [decoded.id, mediaUrl, caption || null, resolvedVisibility, publicId]
       );
     }

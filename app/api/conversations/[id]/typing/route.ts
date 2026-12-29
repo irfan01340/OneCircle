@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   await query(
     `INSERT INTO typing_status (conversation_id, user_id, updated_at) VALUES (?, ?, NOW())
-     ON DUPLICATE KEY UPDATE updated_at = NOW()`,
+     ON CONFLICT (conversation_id, user_id) DO UPDATE SET updated_at = NOW()`,
     [conversationId, decoded.id]
   ).catch(async () => {
     // typing_status has no unique key in the base schema - fall back to
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     `SELECT ts.user_id, u.display_name FROM typing_status ts
      JOIN users u ON u.id = ts.user_id
      WHERE ts.conversation_id = ? AND ts.user_id != ?
-       AND ts.updated_at > DATE_SUB(NOW(), INTERVAL ${TYPING_WINDOW_SECONDS} SECOND)`,
+       AND ts.updated_at > NOW() - INTERVAL '${TYPING_WINDOW_SECONDS} seconds'`,
     [conversationId, decoded.id]
   )) as any[];
 

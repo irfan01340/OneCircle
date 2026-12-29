@@ -18,15 +18,15 @@ export async function getOnThisDayMemories(userId: number) {
             p.is_edited, p.edited_at, p.created_at,
             u.username, u.display_name, u.avatar_url,
             r.type AS my_reaction,
-            TIMESTAMPDIFF(YEAR, p.created_at, CURDATE()) AS years_ago
+            EXTRACT(YEAR FROM age(CURRENT_DATE, p.created_at::date))::int AS years_ago
      FROM posts p
      JOIN users u ON p.user_id = u.id
      LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id = p.user_id
      LEFT JOIN memories m ON m.user_id = p.user_id AND m.memory_type = 'on_this_day'
-            AND m.ref_type = 'post' AND m.ref_id = p.id AND m.occasion_date = CURDATE() AND m.is_hidden = 1
+            AND m.ref_type = 'post' AND m.ref_id = p.id AND m.occasion_date = CURRENT_DATE AND m.is_hidden = 1
      WHERE p.user_id = ? AND p.is_deleted = 0 AND p.circle_id IS NULL
-       AND DATE_FORMAT(p.created_at, '%m-%d') = DATE_FORMAT(CURDATE(), '%m-%d')
-       AND YEAR(p.created_at) < YEAR(CURDATE())
+       AND to_char(p.created_at, 'MM-DD') = to_char(CURRENT_DATE, 'MM-DD')
+       AND EXTRACT(YEAR FROM p.created_at) < EXTRACT(YEAR FROM CURRENT_DATE)
        AND m.id IS NULL
      ORDER BY p.created_at ASC`,
     [userId]
@@ -40,14 +40,14 @@ export async function getOnThisDayMemories(userId: number) {
  *  resurfacing this year, without touching future years' resurfacing. */
 export async function hideMemory(userId: number, postId: number) {
   const existing = (await query(
-    `SELECT id FROM memories WHERE user_id = ? AND memory_type = 'on_this_day' AND ref_type = 'post' AND ref_id = ? AND occasion_date = CURDATE()`,
+    `SELECT id FROM memories WHERE user_id = ? AND memory_type = 'on_this_day' AND ref_type = 'post' AND ref_id = ? AND occasion_date = CURRENT_DATE`,
     [userId, postId]
   )) as any[];
   if (existing[0]) {
     await query('UPDATE memories SET is_hidden = 1 WHERE id = ?', [existing[0].id]);
   } else {
     await query(
-      `INSERT INTO memories (user_id, memory_type, ref_type, ref_id, occasion_date, is_hidden) VALUES (?, 'on_this_day', 'post', ?, CURDATE(), 1)`,
+      `INSERT INTO memories (user_id, memory_type, ref_type, ref_id, occasion_date, is_hidden) VALUES (?, 'on_this_day', 'post', ?, CURRENT_DATE, 1)`,
       [userId, postId]
     );
   }

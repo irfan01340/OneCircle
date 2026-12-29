@@ -49,7 +49,7 @@ export async function sendFriendRequest(
   const result = await query(
     `INSERT INTO friend_requests (sender_id, recipient_id, status)
      VALUES (?, ?, 'pending')
-     ON DUPLICATE KEY UPDATE status = 'pending', updated_at = NOW()`,
+     ON CONFLICT (sender_id, recipient_id) DO UPDATE SET status = 'pending', updated_at = NOW()`,
     [senderId, targetId]
   );
 
@@ -58,9 +58,8 @@ export async function sendFriendRequest(
     [targetId, senderId]
   ).catch(() => {});
 
-  // With ON DUPLICATE KEY UPDATE, mysql2 only returns a non-zero insertId
-  // when a brand-new row was created; when an existing (cancelled/declined)
-  // row was revived instead, fall back to its known id.
+  // The upsert returns the row id when a brand-new row was created; when an
+  // existing (cancelled/declined) row is revived instead, fall back to its known id.
   const requestId = (result as any).insertId || existing?.id;
 
   return { ok: true, requestId, status: 'pending' };

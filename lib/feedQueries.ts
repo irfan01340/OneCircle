@@ -172,7 +172,7 @@ export async function getCircleFeed(opts: {
   const params: any[] = [viewerId, viewerId, circleId];
   let searchClause = '';
   if (search) {
-    searchClause = 'AND p.body LIKE ?';
+    searchClause = 'AND p.body ILIKE ?';
     params.push(`%${search}%`);
   }
   params.push(...ks.params);

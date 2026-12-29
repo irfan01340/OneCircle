@@ -17,7 +17,7 @@ export async function GET() {
 
     // Test 4: List first user
     console.log('[v0] DB Test - Getting first user');
-    const firstUser = await query('SELECT id, email, first_name FROM users LIMIT 1');
+    const firstUser = await query('SELECT id, email, display_name FROM users LIMIT 1');
     console.log('[v0] DB Test - First user:', firstUser);
 
     return NextResponse.json({

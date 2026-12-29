@@ -23,7 +23,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // cleanly whether the viewer already had a row (invited/going/etc) or not.
     await query(
       `INSERT INTO event_responses (event_id, user_id, response, responded_at) VALUES (?, ?, ?, NOW())
-       ON DUPLICATE KEY UPDATE response = VALUES(response), responded_at = NOW()`,
+       ON CONFLICT (event_id, user_id) DO UPDATE SET response = EXCLUDED.response, responded_at = NOW()`,
       [id, decoded.id, response]
     );
 
