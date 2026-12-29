@@ -1,4 +1,5 @@
 import { Pool, types, type PoolClient } from 'pg';
+import { after } from 'next/server';
 
 // MySQL returned BIGINT/DECIMAL columns as JS numbers and the app relies on
 // that (ids compared with ===, COUNT(*) rendered directly). Keep the same shape.
@@ -20,7 +21,12 @@ const TABLES_WITHOUT_ID = new Set([
   'user_profile_details',
 ]);
 
-const globalForDb = globalThis as unknown as { __oneCirclePool?: Pool };
+const globalForDb = globalThis as unknown as {
+  __oneCirclePool?: Pool;
+  __oneCircleInflight?: number;
+  __oneCircleDrainPending?: boolean;
+  __oneCircleDrainScheduledPool?: Pool;
+};
 
 function getDatabaseUrl(): string {
   const url = process.env.DATABASE_URL || process.env.PRISMA_DATABASE_URL;
@@ -83,7 +89,48 @@ function getPool(): Pool {
 export async function closePool() {
   const pool = globalForDb.__oneCirclePool;
   globalForDb.__oneCirclePool = undefined;
+  globalForDb.__oneCircleDrainScheduledPool = undefined;
   if (pool) await pool.end();
+}
+
+// Vercel freezes a function instance the moment its response is sent, and a
+// frozen process cannot fire the pool's idle timer — so every warm instance
+// used to keep its sockets open on the database until it was eventually
+// recycled. With a 45-connection cap for this role that only took a couple of
+// deployments' worth of lambdas to exhaust. Scheduling the drain from
+// `after()` runs it after the response is flushed but while the invocation is
+// still alive, handing the connections back at the end of every request.
+function schedulePoolDrain(pool: Pool) {
+  if (!process.env.VERCEL) return;
+  if (globalForDb.__oneCircleDrainScheduledPool === pool) return;
+  globalForDb.__oneCircleDrainScheduledPool = pool;
+  try {
+    after(() => {
+      void drainPoolWhenIdle();
+    });
+  } catch {
+    // Outside a request scope (scripts, build steps): the process exit closes
+    // the sockets instead.
+    globalForDb.__oneCircleDrainScheduledPool = undefined;
+  }
+}
+
+async function drainPoolWhenIdle() {
+  if ((globalForDb.__oneCircleInflight || 0) > 0) {
+    globalForDb.__oneCircleDrainPending = true;
+    return;
+  }
+  globalForDb.__oneCircleDrainPending = false;
+  const pool = globalForDb.__oneCirclePool;
+  globalForDb.__oneCirclePool = undefined;
+  globalForDb.__oneCircleDrainScheduledPool = undefined;
+  if (pool) {
+    try {
+      await pool.end();
+    } catch {
+      // Pool is already closed.
+    }
+  }
 }
 
 /**
@@ -280,27 +327,36 @@ async function runSql(client: Queryable, sql: string, values?: any[]): Promise<a
     return output;
   };
 
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runOnce();
-    } catch (rawError) {
-      const error = normalizeError(rawError);
-      if (isConnectionLimitError(error) && attempt < 3) {
-        // A warm instance often frees a slot within a few hundred ms; waiting
-        // and retrying keeps a busy moment from turning into "Couldn't load
-        // this profile".
-        await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
-        continue;
+  globalForDb.__oneCircleInflight = (globalForDb.__oneCircleInflight || 0) + 1;
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await runOnce();
+      } catch (rawError) {
+        const error = normalizeError(rawError);
+        if (isConnectionLimitError(error) && attempt < 3) {
+          // A warm instance often frees a slot within a few hundred ms; waiting
+          // and retrying keeps a busy moment from turning into "Couldn't load
+          // this profile".
+          await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+          continue;
+        }
+        console.error('Database query error:', error);
+        console.error('SQL:', translated.slice(0, 500), '\nvalues:', params);
+        throw error;
       }
-      console.error('Database query error:', error);
-      console.error('SQL:', translated.slice(0, 500), '\nvalues:', params);
-      throw error;
+    }
+  } finally {
+    globalForDb.__oneCircleInflight = Math.max(0, (globalForDb.__oneCircleInflight || 1) - 1);
+    if (globalForDb.__oneCircleInflight === 0 && globalForDb.__oneCircleDrainPending) {
+      void drainPoolWhenIdle();
     }
   }
 }
 
 export async function query(sql: string, values?: any[]): Promise<any> {
   const pool = getPool();
+  schedulePoolDrain(pool);
   return runSql(pool, sql, values);
 }
 
@@ -318,7 +374,9 @@ export async function queryOne(sql: string, values?: any[]): Promise<any> {
  * written for mysql2's `execute()` destructuring keeps working.
  */
 export async function getConnection() {
-  const client = await getPool().connect();
+  const pool = getPool();
+  schedulePoolDrain(pool);
+  const client = await pool.connect();
   const wrap = async (sql: string, values?: any[]) => [await runSql(client, sql, values)] as [any];
   return {
     execute: wrap,
