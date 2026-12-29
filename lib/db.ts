@@ -48,13 +48,20 @@ function createPool(): Pool {
     ? connectionString
     : connectionString + (connectionString.includes('?') ? '&' : '?') + 'uselibpqcompat=true';
 
+  // Vercel freezes serverless instances while they still hold open sockets,
+  // so every warm function instance keeps its pool alive on the database
+  // side. Prisma Postgres caps this role at 45 connections (50 max_connections
+  // minus the superuser reserve), so a 10-connection pool per instance runs
+  // the whole database dry after a handful of cold starts (53300 "too many
+  // connections" / "remaining connection slots are reserved"). Keep serverless
+  // pools tiny and let long-lived dev processes use a slightly larger one.
+  const isServerless = Boolean(process.env.VERCEL);
   const pool = new Pool({
     connectionString: poolUrl,
-    // Prisma Postgres already pools connections server-side; keep the per-
-    // instance pool modest so serverless instances don't exhaust the limit.
-    max: parseInt(process.env.DB_POOL_SIZE || '10', 10),
-    idleTimeoutMillis: 30_000,
+    max: parseInt(process.env.DB_POOL_SIZE || (isServerless ? '2' : '5'), 10),
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
+    keepAlive: true,
     allowExitOnIdle: true,
   });
 
@@ -187,6 +194,17 @@ function normalizeError(error: any) {
   return error;
 }
 
+// Prisma Postgres rejects a new connection with SQLSTATE 53300 once the role
+// is at its connection limit. That happens while the TCP connection is being
+// established, before the query is sent, so the statement has definitely not
+// run and retrying it cannot duplicate a write.
+function isConnectionLimitError(error: any): boolean {
+  if (!error) return false;
+  if (error.code === '53300' || error.pgCode === '53300') return true;
+  const message = String(error.message || '');
+  return message.includes('too many connections') || message.includes('remaining connection slots');
+}
+
 type Queryable = Pick<PoolClient, 'query'>;
 
 // Every flag column in the schema is a SMALLINT (0/1), and mysql2 used to
@@ -220,9 +238,9 @@ async function runSql(client: Queryable, sql: string, values?: any[]): Promise<a
 
   const keyword = firstKeyword(translated);
 
-  try {
+  const runOnce = async () => {
     let result;
-    let output: any;
+    let output;
 
     if (keyword === 'insert') {
       const table = (translated.match(/^\s*insert\s+into\s+"?([a-zA-Z_][a-zA-Z0-9_]*)"?/i)?.[1] || '').toLowerCase();
@@ -260,10 +278,24 @@ async function runSql(client: Queryable, sql: string, values?: any[]): Promise<a
       console.warn(`[slow query] ${ms}ms :: ${translated.replace(/\s+/g, ' ').slice(0, 200)}`);
     }
     return output;
-  } catch (error) {
-    console.error('Database query error:', normalizeError(error));
-    console.error('SQL:', translated.slice(0, 500), '\nvalues:', params);
-    throw normalizeError(error);
+  };
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runOnce();
+    } catch (rawError) {
+      const error = normalizeError(rawError);
+      if (isConnectionLimitError(error) && attempt < 3) {
+        // A warm instance often frees a slot within a few hundred ms; waiting
+        // and retrying keeps a busy moment from turning into "Couldn't load
+        // this profile".
+        await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+        continue;
+      }
+      console.error('Database query error:', error);
+      console.error('SQL:', translated.slice(0, 500), '\nvalues:', params);
+      throw error;
+    }
   }
 }
 
