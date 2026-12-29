@@ -40,7 +40,7 @@ export async function POST(
 
     await query(
       `INSERT INTO circle_members (circle_id, user_id, role, status) VALUES (?, ?, 'member', ?)
-       ON DUPLICATE KEY UPDATE status = VALUES(status)`,
+       ON CONFLICT (circle_id, user_id) DO UPDATE SET status = EXCLUDED.status`,
       [circleId, decoded.id, status]
     );
 

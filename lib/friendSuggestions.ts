@@ -70,7 +70,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
        SELECT university, college, high_school, job_title, workplace, current_city, hometown
        FROM user_profile_details WHERE user_id = ?
      ),
-     similar AS (
+     similar_profiles AS (
        SELECT upd.user_id AS candidate_id,
          (CASE WHEN me.university IS NOT NULL AND me.university <> '' AND upd.university = me.university THEN 1 ELSE 0 END) AS m_university,
          (CASE WHEN me.college IS NOT NULL AND me.college <> '' AND upd.college = me.college THEN 1 ELSE 0 END) AS m_college,
@@ -95,7 +95,7 @@ export async function getFriendSuggestions(userId: number, limit = 10): Promise<
        FROM (
          SELECT s.*, (upd_priv.work_education_privacy != 'only_me') AS work_education_privacy_ok,
                 (upd_priv.places_privacy != 'only_me') AS places_privacy_ok
-         FROM similar s
+         FROM similar_profiles s
          JOIN user_profile_details upd_priv ON upd_priv.user_id = s.candidate_id
        ) x
      ),

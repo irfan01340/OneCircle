@@ -35,7 +35,7 @@ export async function POST(
 
     await query(
       `INSERT INTO blocks (blocker_id, blocked_id, scope) VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE scope = VALUES(scope)`,
+       ON CONFLICT (blocker_id, blocked_id) DO UPDATE SET scope = EXCLUDED.scope`,
       [decoded.id, targetId, scope]
     );
 

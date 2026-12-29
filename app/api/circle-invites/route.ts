@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     if (action === 'accept') {
       await query(
         `INSERT INTO circle_members (circle_id, user_id, role, status) VALUES (?, ?, 'member', 'active')
-         ON DUPLICATE KEY UPDATE status = 'active'`,
+         ON CONFLICT (circle_id, user_id) DO UPDATE SET status = 'active'`,
         [invite.circle_id, viewerId]
       );
       await refreshMemberCount(invite.circle_id);

@@ -36,7 +36,7 @@ export async function GET(
       p.push(role);
     }
     if (q) {
-      where += ' AND (u.username LIKE ? OR u.display_name LIKE ?)';
+      where += ' AND (u.username ILIKE ? OR u.display_name ILIKE ?)';
       p.push(`%${q}%`, `%${q}%`);
     }
 
@@ -45,7 +45,7 @@ export async function GET(
               u.is_private, u.avatar_privacy
        FROM circle_members cm JOIN users u ON u.id = cm.user_id
        WHERE ${where}
-       ORDER BY FIELD(cm.role,'owner','admin','moderator','member'), cm.joined_at ASC
+       ORDER BY array_position(ARRAY['owner','admin','moderator','member'], cm.role::text), cm.joined_at ASC
        LIMIT ${limit} OFFSET ${offset}`,
       p
     )) as any[];

@@ -39,14 +39,14 @@ export async function GET(request: NextRequest) {
              FROM users u
              WHERE u.status = 'active'
                AND u.id != ?
-               AND (u.username LIKE ? OR u.display_name LIKE ?)
+               AND (u.username ILIKE ? OR u.display_name ILIKE ?)
                AND NOT EXISTS (
                  SELECT 1 FROM blocks b
                  WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
                     OR (b.blocker_id = u.id AND b.blocked_id = ?)
                )
              ORDER BY
-               (u.username LIKE ? OR u.display_name LIKE ?) DESC,
+               (u.username ILIKE ? OR u.display_name ILIKE ?) DESC,
                CHAR_LENGTH(u.display_name) ASC
              LIMIT ${type === 'quick' ? Math.min(limit, 6) : limit}`,
             [viewerId, like, like, viewerId, viewerId, startsWith, startsWith]
@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
              JOIN users u ON u.id = p.user_id
              WHERE p.is_deleted = 0
                AND p.visibility = 'public'
-               AND p.body LIKE ?
+               AND p.body ILIKE ?
                AND NOT EXISTS (
                  SELECT 1 FROM blocks b
                  WHERE (b.blocker_id = ? AND b.blocked_id = u.id)

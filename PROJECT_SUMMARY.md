@@ -6,7 +6,7 @@
 
 - **Frontend:** React.js + Next.js 16 (App Router)
 - **Backend:** Next.js API Routes
-- **Database:** MySQL (External - InfinityFree)
+- **Database:** PostgreSQL (Prisma Postgres)
 - **Authentication:** JWT + bcryptjs
 - **UI Framework:** Tailwind CSS + Shadcn/ui components
 - **Real-time:** Socket.io ready (future)
@@ -48,7 +48,7 @@ onecircle/
 │   └── useAuth.ts                  # Authentication hook
 ├── lib/
 │   ├── auth.ts                     # Auth utilities (JWT, password hashing)
-│   ├── db.ts                       # MySQL connection pool
+│   ├── db.ts                       # PostgreSQL (Prisma Postgres) connection pool
 │   └── utils.ts                    # Utility functions
 ├── public/
 │   ├── onecircle-schema.sql        # Database schema (complete)
@@ -242,15 +242,14 @@ Post component → Click like → POST /api/posts/{id}/like
 - **Language:** TypeScript
 - **Authentication:** jsonwebtoken + bcryptjs
 - **Password Hashing:** bcryptjs (10 rounds)
-- **Database Driver:** mysql2/promise
+- **Database Driver:** pg (node-postgres)
 - **Environment:** dotenv
 
 ### Database
-- **Type:** MySQL
-- **Host:** sql211.infinityfree.com (InfinityFree)
-- **Version:** MariaDB 11.4.12
-- **Connection:** mysql2 connection pool
-- **Query:** Parameterized (prepared statements)
+- **Type:** PostgreSQL (Prisma Postgres)
+- **Schema / Migrations:** `prisma/schema.prisma`, `prisma/migrations/` (`pnpm db:migrate`)
+- **Connection:** pg connection pool via `DATABASE_URL`
+- **Query:** Parameterized queries through `lib/db.ts`
 
 ### Deployment
 - **Hosting Options:**
@@ -416,7 +415,7 @@ Password: EhKAh6wwKO
 
 ### Quick Start (5 minutes)
 1. `pnpm install`
-2. Import `public/onecircle-schema.sql` to MySQL
+2. Set `DATABASE_URL` (Prisma Postgres connection string) and run `pnpm db:migrate`
 3. `pnpm dev`
 4. Visit `http://localhost:3000`
 
@@ -433,7 +432,7 @@ See `DEPLOYMENT.md` for platform-specific guides
 ### Documentation
 - Next.js: https://nextjs.org/docs
 - React: https://react.dev
-- MySQL: https://dev.mysql.com/doc/
+- Prisma Postgres: https://www.prisma.io/docs/postgres
 - Tailwind CSS: https://tailwindcss.com
 - TypeScript: https://www.typescriptlang.org
 

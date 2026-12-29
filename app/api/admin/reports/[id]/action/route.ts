@@ -101,7 +101,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (valid) {
         await query(
           `UPDATE users
-           SET messaging_restricted_until = DATE_ADD(NOW(), INTERVAL ? DAY), messaging_warned_at = NOW()
+           SET messaging_restricted_until = NOW() + make_interval(days => ?), messaging_warned_at = NOW()
            WHERE id = ?`,
           [MESSAGING_RESTRICTION_DAYS, message.sender_id]
         );

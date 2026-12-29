@@ -1,0 +1,1356 @@
+// Matches prisma/migrations/0_init/migration.sql
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model active_status_exceptions {
+  user_id BigInt
+  target_id BigInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  target users @relation("fk_ase_target", fields: [target_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_ase_target")
+  user users @relation("fk_ase_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_ase_user")
+  @@id([user_id, target_id], map: "active_status_exceptions_pkey")
+  @@index([target_id], map: "idx_ase_target")
+}
+
+model albums {
+  id BigInt @id(map: "albums_pkey") @default(autoincrement())
+  user_id BigInt
+  title String @db.VarChar(120)
+  description String? @db.VarChar(500)
+  cover_media_url String? @db.VarChar(255)
+  privacy albums_privacy @default(public)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, created_at], map: "idx_albums_user")
+}
+
+model album_photos {
+  id BigInt @id(map: "album_photos_pkey") @default(autoincrement())
+  album_id BigInt
+  media_url String @db.VarChar(255)
+  caption String? @db.VarChar(300)
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([album_id, position], map: "idx_album_photos_album")
+}
+
+model blocks {
+  blocker_id BigInt
+  blocked_id BigInt
+  scope blocks_scope @default(full)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  blocked users @relation("fk_blocks_blocked", fields: [blocked_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_blocks_blocked")
+  blocker users @relation("fk_blocks_blocker", fields: [blocker_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_blocks_blocker")
+  @@id([blocker_id, blocked_id], map: "blocks_pkey")
+  @@index([blocked_id], map: "idx_blocks_blocked")
+}
+
+model circles {
+  id BigInt @id(map: "circles_pkey") @default(autoincrement())
+  name String @db.VarChar(100)
+  slug String @db.Citext
+  type circles_type @default(community)
+  description String? @db.Text
+  rules_text String? @db.Text
+  cover_image_url String? @db.VarChar(255)
+  privacy circles_privacy @default(public)
+  owner_id BigInt
+  member_count Int @default(0)
+  is_deleted Int @default(0) @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  circle_invites_circle_id circle_invites[] @relation("fk_circle_invites_circle")
+  circle_rules_circle_id circle_rules[] @relation("fk_circle_rules_circle")
+  @@unique([slug], map: "uniq_circle_slug")
+  @@index([owner_id], map: "idx_circles_owner")
+}
+
+model circle_activity {
+  id BigInt @id(map: "circle_activity_pkey") @default(autoincrement())
+  circle_id BigInt
+  user_id BigInt
+  activity_type String @db.VarChar(40)
+  ref_type String? @db.VarChar(30)
+  ref_id BigInt?
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([circle_id, created_at], map: "idx_circle_activity_circle")
+}
+
+model circle_badges {
+  id BigInt @id(map: "circle_badges_pkey") @default(autoincrement())
+  circle_id BigInt
+  name String @db.VarChar(60)
+  icon_url String? @db.VarChar(255)
+  description String? @db.VarChar(255)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([circle_id], map: "idx_circle_badges_circle")
+}
+
+model circle_invites {
+  id BigInt @id(map: "circle_invites_pkey") @default(autoincrement())
+  circle_id BigInt
+  inviter_id BigInt
+  invitee_id BigInt
+  status circle_invites_status @default(pending)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  responded_at DateTime? @db.Timestamp(0)
+  circle circles @relation("fk_circle_invites_circle", fields: [circle_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_circle_invites_circle")
+  @@unique([circle_id, invitee_id], map: "uniq_circle_invite")
+  @@index([invitee_id, status], map: "idx_circle_invites_invitee")
+}
+
+model circle_members {
+  id BigInt @id(map: "circle_members_pkey") @default(autoincrement())
+  circle_id BigInt
+  user_id BigInt
+  role circle_members_role @default(member)
+  status circle_members_status @default(active)
+  joined_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([circle_id, user_id], map: "uniq_circle_member")
+  @@index([user_id], map: "idx_circle_members_user")
+  @@index([user_id, status], map: "idx_circle_members_user_status")
+}
+
+model circle_rules {
+  id BigInt @id(map: "circle_rules_pkey") @default(autoincrement())
+  circle_id BigInt
+  position Int @default(0)
+  title String @db.VarChar(120)
+  description String? @db.VarChar(500)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  circle circles @relation("fk_circle_rules_circle", fields: [circle_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_circle_rules_circle")
+  @@index([circle_id, position], map: "idx_circle_rules_circle")
+}
+
+model comments {
+  id BigInt @id(map: "comments_pkey") @default(autoincrement())
+  post_id BigInt
+  user_id BigInt
+  parent_id BigInt?
+  body String @db.VarChar(1000)
+  is_deleted Int @default(0) @db.SmallInt
+  is_edited Int @default(0) @db.SmallInt
+  edited_at DateTime? @db.Timestamp(0)
+  reply_count Int @default(0)
+  reaction_count Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  parent comments? @relation("fk_comments_parent", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_comments_parent")
+  comments_parent_id comments[] @relation("fk_comments_parent")
+  post posts @relation("fk_comments_post", fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_comments_post")
+  user users @relation("fk_comments_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_comments_user")
+  notifications_comment_id notifications[] @relation("fk_notif_comment")
+  reactions_comment_id reactions[] @relation("fk_reactions_comment")
+  @@index([user_id], map: "fk_comments_user_idx")
+  @@index([parent_id], map: "fk_comments_parent_idx")
+  @@index([post_id, created_at], map: "idx_comments_post")
+  @@index([post_id, created_at, id], map: "idx_comments_post_keyset")
+}
+
+model conversations {
+  id BigInt @id(map: "conversations_pkey") @default(autoincrement())
+  uuid String? @db.VarChar(19)
+  public_id String @db.Char(16)
+  type conversations_type @default(direct)
+  title String? @db.VarChar(100)
+  avatar_url String? @db.VarChar(255)
+  chat_theme String? @db.VarChar(20)
+  chat_theme_type conversations_chat_theme_type @default(color)
+  chat_background_url String? @db.VarChar(500)
+  theme_updated_by BigInt?
+  theme_updated_at DateTime? @db.Timestamp(0)
+  direct_key String? @db.VarChar(40)
+  created_by BigInt
+  last_message_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  created_by_user users @relation("fk_conversations_created_by", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_conversations_created_by")
+  conversation_participants_conversation_id conversation_participants[] @relation("fk_participants_conversation")
+  messages_conversation_id messages[] @relation("fk_messages_conversation")
+  typing_status_conversation_id typing_status[] @relation("fk_typing_conversation")
+  @@unique([public_id], map: "conversations_unique_public_id")
+  @@unique([direct_key], map: "uq_conversations_direct_key")
+  @@unique([uuid], map: "conversations_uuid")
+  @@index([created_by], map: "idx_conversations_created_by")
+}
+
+model conversation_participants {
+  conversation_id BigInt
+  user_id BigInt
+  role conversation_participants_role @default(member)
+  nickname String? @db.VarChar(50)
+  nickname_updated_by BigInt?
+  nickname_updated_at DateTime? @db.Timestamp(0)
+  chat_theme String? @db.VarChar(20)
+  chat_theme_type conversation_participants_chat_theme_type @default(color)
+  chat_background_url String? @db.VarChar(500)
+  last_read_message_id BigInt?
+  last_read_at DateTime? @db.Timestamp(0)
+  is_muted Int @default(0) @db.SmallInt
+  muted_until DateTime? @db.Timestamp(0)
+  is_archived Int @default(0) @db.SmallInt
+  is_pinned Int @default(0) @db.SmallInt
+  manually_unread Int @default(0) @db.SmallInt
+  is_request Int @default(0) @db.SmallInt
+  cleared_at DateTime? @db.Timestamp(0)
+  joined_at DateTime @default(now()) @db.Timestamp(0)
+  left_at DateTime? @db.Timestamp(0)
+  conversation conversations @relation("fk_participants_conversation", fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_participants_conversation")
+  user users @relation("fk_participants_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_participants_user")
+  @@id([conversation_id, user_id], map: "conversation_participants_pkey")
+  @@index([user_id, left_at], map: "idx_participants_user")
+  @@index([user_id, conversation_id], map: "idx_conv_participants_user")
+}
+
+model email_verifications {
+  id String @id(map: "email_verifications_pkey") @db.Char(32)
+  user_id BigInt
+  code_hash String @db.VarChar(255)
+  link_token_hash String @db.VarChar(255)
+  failed_attempts Int @default(0) @db.SmallInt
+  locked_until DateTime? @db.Timestamp(0)
+  used_at DateTime? @db.Timestamp(0)
+  expires_at DateTime @db.Timestamp(0)
+  ip_address String? @db.VarChar(64)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id], map: "idx_email_verifications_user")
+  @@index([user_id, created_at], map: "idx_email_verifications_created")
+}
+
+model events {
+  id BigInt @id(map: "events_pkey") @default(autoincrement())
+  host_user_id BigInt
+  title String @db.VarChar(150)
+  description String? @db.Text
+  cover_image_url String? @db.VarChar(255)
+  location String? @db.VarChar(200)
+  is_online Int @default(0) @db.SmallInt
+  online_link String? @db.VarChar(255)
+  start_time DateTime @db.Timestamp(0)
+  end_time DateTime? @db.Timestamp(0)
+  privacy events_privacy @default(friends)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([host_user_id, start_time], map: "idx_events_host")
+  @@index([start_time], map: "idx_events_upcoming")
+}
+
+model event_responses {
+  id BigInt @id(map: "event_responses_pkey") @default(autoincrement())
+  event_id BigInt
+  user_id BigInt
+  response event_responses_response @default(invited)
+  responded_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([event_id, user_id], map: "uniq_event_response")
+  @@index([user_id, response], map: "idx_event_responses_user")
+}
+
+model follows {
+  follower_id BigInt
+  followee_id BigInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  followee users @relation("fk_follows_followee", fields: [followee_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_follows_followee")
+  follower users @relation("fk_follows_follower", fields: [follower_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_follows_follower")
+  @@id([follower_id, followee_id], map: "follows_pkey")
+  @@index([followee_id], map: "idx_follows_followee")
+}
+
+model friend_lists {
+  id BigInt @id(map: "friend_lists_pkey") @default(autoincrement())
+  user_id BigInt
+  name String @db.VarChar(60)
+  list_type friend_lists_list_type @default(custom)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, list_type], map: "idx_friend_lists_user")
+}
+
+model friend_list_members {
+  id BigInt @id(map: "friend_list_members_pkey") @default(autoincrement())
+  list_id BigInt
+  member_user_id BigInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([list_id, member_user_id], map: "uniq_list_member")
+}
+
+model friend_requests {
+  id BigInt @id(map: "friend_requests_pkey") @default(autoincrement())
+  sender_id BigInt
+  recipient_id BigInt
+  status friend_requests_status @default(pending)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([sender_id, recipient_id], map: "uq_friend_requests_pair")
+  @@index([recipient_id, status], map: "idx_friend_requests_recipient")
+  @@index([sender_id, status], map: "idx_friend_requests_sender")
+}
+
+model login_attempts {
+  id BigInt @id(map: "login_attempts_pkey") @default(autoincrement())
+  identifier String @db.Citext
+  ip_address String @db.VarChar(45)
+  success Int @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([identifier, created_at], map: "idx_login_attempts_identifier")
+}
+
+model memories {
+  id BigInt @id(map: "memories_pkey") @default(autoincrement())
+  user_id BigInt
+  memory_type memories_memory_type
+  ref_type String? @db.VarChar(30)
+  ref_id BigInt?
+  media_url String? @db.VarChar(255)
+  occasion_date DateTime? @db.Date
+  is_hidden Int @default(0) @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, memory_type, occasion_date], map: "idx_memories_user")
+}
+
+model messages {
+  id BigInt @id(map: "messages_pkey") @default(autoincrement())
+  conversation_id BigInt
+  sender_id BigInt
+  message_type messages_message_type @default(text)
+  reply_to_id BigInt?
+  body String? @db.VarChar(2000)
+  image_url String? @db.VarChar(255)
+  media_url String? @db.VarChar(500)
+  is_forwarded Int @default(0) @db.SmallInt
+  is_deleted Int @default(0) @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  edited_at DateTime? @db.Timestamp(0)
+  pinned_at DateTime? @db.Timestamp(0)
+  pinned_by BigInt?
+  media_duration_seconds Int?
+  is_view_once Int @default(0) @db.SmallInt
+  allow_replay Int @default(0) @db.SmallInt
+  view_once_opened_at DateTime? @db.Timestamp(0)
+  share_type String? @db.VarChar(20)
+  share_ref_id BigInt?
+  share_meta String? @db.Text
+  forwarded_from_message_id BigInt?
+  visible_to_user_id BigInt?
+  conversation conversations @relation("fk_messages_conversation", fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_messages_conversation")
+  pinned_by_user users? @relation("fk_messages_pinned_by", fields: [pinned_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_messages_pinned_by")
+  reply_to messages? @relation("fk_messages_reply_to", fields: [reply_to_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_messages_reply_to")
+  messages_reply_to_id messages[] @relation("fk_messages_reply_to")
+  sender users @relation("fk_messages_sender", fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_messages_sender")
+  message_deletes_message_id message_deletes[] @relation("fk_msgdel_message")
+  message_deliveries_message_id message_deliveries[] @relation("fk_msgdeliv_message")
+  message_media_message_id message_media[] @relation("fk_message_media_message")
+  message_reactions_message_id message_reactions[] @relation("fk_msgreact_message")
+  notifications_message_id notifications[] @relation("fk_notif_message")
+  @@index([conversation_id, created_at], map: "idx_messages_conversation")
+  @@index([sender_id], map: "idx_messages_sender")
+  @@index([reply_to_id], map: "idx_messages_reply_to")
+  @@index([conversation_id, pinned_at], map: "idx_messages_pinned")
+  @@index([pinned_by], map: "fk_messages_pinned_by_idx")
+  @@index([message_type], map: "messages_idx_message_type")
+  @@index([pinned_at], map: "messages_idx_pinned_at")
+  @@index([visible_to_user_id], map: "messages_idx_visible_to_user_id")
+}
+
+model message_deletes {
+  message_id BigInt
+  user_id BigInt
+  deleted_at DateTime @default(now()) @db.Timestamp(0)
+  message messages @relation("fk_msgdel_message", fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgdel_message")
+  user users @relation("fk_msgdel_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgdel_user")
+  @@id([message_id, user_id], map: "message_deletes_pkey")
+  @@index([user_id], map: "fk_msgdel_user_idx")
+}
+
+model message_deliveries {
+  message_id BigInt
+  user_id BigInt
+  delivered_at DateTime @default(now()) @db.Timestamp(0)
+  message messages @relation("fk_msgdeliv_message", fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgdeliv_message")
+  user users @relation("fk_msgdeliv_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgdeliv_user")
+  @@id([message_id, user_id], map: "message_deliveries_pkey")
+  @@index([user_id], map: "fk_msgdeliv_user_idx")
+}
+
+model message_media {
+  id BigInt @id(map: "message_media_pkey") @default(autoincrement())
+  message_id BigInt
+  media_url String @db.VarChar(500)
+  media_type message_media_media_type
+  position Int @default(0)
+  message messages @relation("fk_message_media_message", fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_message_media_message")
+  @@index([message_id], map: "message_media_idx_message_id")
+}
+
+model message_reactions {
+  id BigInt @id(map: "message_reactions_pkey") @default(autoincrement())
+  message_id BigInt
+  user_id BigInt
+  emoji String @db.VarChar(16)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  message messages @relation("fk_msgreact_message", fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgreact_message")
+  user users @relation("fk_msgreact_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msgreact_user")
+  @@unique([message_id, user_id], map: "uniq_message_user")
+  @@index([message_id], map: "idx_message_reactions_message")
+  @@index([user_id], map: "fk_msgreact_user_idx")
+}
+
+model notes {
+  id BigInt @id(map: "notes_pkey") @default(autoincrement())
+  user_id BigInt
+  text String @db.VarChar(60)
+  emoji String? @db.VarChar(8)
+  expires_at DateTime @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  user users @relation("fk_notes_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notes_user")
+  @@unique([user_id], map: "uniq_notes_user")
+  @@index([expires_at], map: "idx_notes_expires")
+}
+
+model notifications {
+  id BigInt @id(map: "notifications_pkey") @default(autoincrement())
+  recipient_id BigInt
+  actor_id BigInt
+  type notifications_type
+  post_id BigInt?
+  comment_id BigInt?
+  message_id BigInt?
+  story_id BigInt?
+  circle_id BigInt?
+  is_read Int @default(0) @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  actor users @relation("fk_notif_actor", fields: [actor_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_actor")
+  comment comments? @relation("fk_notif_comment", fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_comment")
+  message messages? @relation("fk_notif_message", fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_message")
+  post posts? @relation("fk_notif_post", fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_post")
+  recipient users @relation("fk_notif_recipient", fields: [recipient_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_recipient")
+  story stories? @relation("fk_notif_story", fields: [story_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_notif_story")
+  @@index([actor_id], map: "fk_notif_actor_idx")
+  @@index([post_id], map: "fk_notif_post_idx")
+  @@index([comment_id], map: "fk_notif_comment_idx")
+  @@index([recipient_id, is_read, created_at], map: "idx_notif_recipient")
+  @@index([message_id], map: "fk_notif_message_idx")
+  @@index([story_id], map: "fk_notif_story_idx")
+}
+
+model password_resets {
+  id String @id(map: "password_resets_pkey") @db.Char(32)
+  user_id BigInt
+  code_hash String @db.VarChar(255)
+  link_token_hash String @db.VarChar(255)
+  failed_attempts Int @default(0) @db.SmallInt
+  locked_until DateTime? @db.Timestamp(0)
+  verified_at DateTime? @db.Timestamp(0)
+  used_at DateTime? @db.Timestamp(0)
+  expires_at DateTime @db.Timestamp(0)
+  ip_address String? @db.VarChar(64)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  user users @relation("fk_password_resets_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_password_resets_user")
+  @@index([user_id], map: "idx_password_resets_user_id")
+}
+
+model photo_tags {
+  id BigInt @id(map: "photo_tags_pkey") @default(autoincrement())
+  media_type photo_tags_media_type
+  media_id BigInt
+  tagged_user_id BigInt
+  pos_x Decimal? @db.Decimal(5,2)
+  pos_y Decimal? @db.Decimal(5,2)
+  status photo_tags_status @default(pending)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([media_type, media_id], map: "idx_phototags_media")
+  @@index([tagged_user_id, status], map: "idx_phototags_user")
+}
+
+model posts {
+  id BigInt @id(map: "posts_pkey") @default(autoincrement())
+  uuid String? @db.VarChar(19)
+  public_id String? @db.Char(20)
+  user_id BigInt
+  circle_id BigInt?
+  body String? @db.Text
+  image_url String? @db.VarChar(255)
+  post_type posts_post_type @default(text)
+  feeling_activity String? @db.VarChar(120)
+  checkin_location String? @db.VarChar(150)
+  background_style String? @db.VarChar(60)
+  gif_url String? @db.VarChar(255)
+  link_url String? @db.VarChar(500)
+  link_title String? @db.VarChar(255)
+  link_description String? @db.Text
+  link_image String? @db.VarChar(500)
+  link_site_name String? @db.VarChar(150)
+  shared_post_id BigInt?
+  visibility posts_visibility @default(public)
+  is_pinned Int @default(0) @db.SmallInt
+  is_archived Int @default(0) @db.SmallInt
+  reaction_count Int @default(0)
+  comment_count Int @default(0)
+  share_count Int @default(0)
+  is_deleted Int @default(0) @db.SmallInt
+  is_edited Int @default(0) @db.SmallInt
+  edited_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  comments_post_id comments[] @relation("fk_comments_post")
+  notifications_post_id notifications[] @relation("fk_notif_post")
+  user users @relation("fk_posts_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_posts_user")
+  reactions_post_id reactions[] @relation("fk_reactions_post")
+  @@unique([uuid], map: "posts_uuid")
+  @@unique([public_id], map: "posts_public_id_unique")
+  @@index([is_deleted, created_at], map: "idx_posts_feed")
+  @@index([user_id, created_at], map: "idx_posts_user")
+  @@index([shared_post_id], map: "idx_posts_shared_post")
+  @@index([circle_id], map: "idx_posts_circle")
+  @@index([circle_id, is_deleted, is_pinned, created_at, id], map: "idx_posts_circle_feed")
+  @@index([is_deleted, created_at, id], map: "idx_posts_feed_keyset")
+  @@index([user_id, is_deleted, created_at, id], map: "idx_posts_user_keyset")
+}
+
+model post_audience_lists {
+  id BigInt @id(map: "post_audience_lists_pkey") @default(autoincrement())
+  post_id BigInt
+  list_id BigInt
+  @@index([post_id], map: "idx_pal_post")
+  @@index([list_id], map: "idx_pal_list")
+}
+
+model post_audience_users {
+  id BigInt @id(map: "post_audience_users_pkey") @default(autoincrement())
+  post_id BigInt
+  user_id BigInt
+  @@unique([post_id, user_id], map: "uq_pau")
+  @@index([user_id], map: "idx_pau_user")
+}
+
+model post_media {
+  id BigInt @id(map: "post_media_pkey") @default(autoincrement())
+  post_id BigInt
+  media_url String @db.VarChar(255)
+  media_type post_media_media_type @default(image)
+  width Int?
+  height Int?
+  duration_seconds Int?
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([post_id, position], map: "idx_post_media_post")
+  @@index([media_type, id], map: "idx_post_media_type_id")
+}
+
+model post_polls {
+  id BigInt @id(map: "post_polls_pkey") @default(autoincrement())
+  post_id BigInt
+  question String @db.VarChar(255)
+  allow_multiple Int @default(0) @db.SmallInt
+  expires_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([post_id], map: "idx_polls_post")
+}
+
+model post_poll_options {
+  id BigInt @id(map: "post_poll_options_pkey") @default(autoincrement())
+  poll_id BigInt
+  option_text String @db.VarChar(120)
+  vote_count Int @default(0)
+  position Int @default(0)
+  @@index([poll_id], map: "idx_poll_options_poll")
+}
+
+model post_poll_votes {
+  id BigInt @id(map: "post_poll_votes_pkey") @default(autoincrement())
+  poll_id BigInt
+  option_id BigInt
+  user_id BigInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([poll_id, option_id, user_id], map: "uniq_vote_per_option")
+  @@index([user_id], map: "idx_poll_votes_user")
+}
+
+model post_shares {
+  id BigInt @id(map: "post_shares_pkey") @default(autoincrement())
+  original_post_id BigInt
+  user_id BigInt
+  share_post_id BigInt?
+  caption String? @db.Text
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([original_post_id], map: "idx_shares_original")
+  @@index([user_id], map: "idx_shares_user")
+}
+
+model rate_limits {
+  id BigInt @id(map: "rate_limits_pkey") @default(autoincrement())
+  action String @db.VarChar(50)
+  identifier String @db.VarChar(120)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([action, identifier, created_at], map: "idx_rate_limits_lookup")
+}
+
+model reactions {
+  id BigInt @id(map: "reactions_pkey") @default(autoincrement())
+  user_id BigInt
+  post_id BigInt?
+  comment_id BigInt?
+  story_id BigInt?
+  type reactions_type @default(like)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  comment comments? @relation("fk_reactions_comment", fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_comment")
+  post posts? @relation("fk_reactions_post", fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_post")
+  story stories? @relation("fk_reactions_story", fields: [story_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_story")
+  user users @relation("fk_reactions_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_user")
+  @@unique([user_id, post_id], map: "uq_reaction_user_post")
+  @@unique([user_id, comment_id], map: "uq_reaction_user_comment")
+  @@index([post_id], map: "fk_reactions_post_idx")
+  @@index([comment_id], map: "fk_reactions_comment_idx")
+  @@index([story_id], map: "idx_reactions_story")
+}
+
+model reports {
+  id BigInt @id(map: "reports_pkey") @default(autoincrement())
+  reporter_id BigInt
+  target_type reports_target_type
+  target_id BigInt
+  reason reports_reason
+  details String? @db.VarChar(500)
+  status reports_status @default(pending)
+  admin_note String? @db.VarChar(500)
+  action_taken String? @db.VarChar(30)
+  reviewed_by BigInt?
+  reviewed_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([status, created_at], map: "idx_reports_status")
+  @@index([target_type, target_id], map: "idx_reports_target")
+  @@index([reporter_id], map: "idx_reports_reporter")
+}
+
+model saved_items {
+  id BigInt @id(map: "saved_items_pkey") @default(autoincrement())
+  user_id BigInt
+  item_type saved_items_item_type
+  item_id BigInt
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([user_id, item_type, item_id], map: "uniq_saved_item")
+}
+
+model stickers {
+  id BigInt @id(map: "stickers_pkey") @default(autoincrement())
+  pack_name String @default("Classic") @db.VarChar(60)
+  emoji String @db.VarChar(16)
+  label String @db.VarChar(60)
+  position Int @default(0)
+}
+
+model stories {
+  id BigInt @id(map: "stories_pkey") @default(autoincrement())
+  public_id String? @db.Char(20)
+  user_id BigInt
+  media_url String @db.VarChar(255)
+  caption String? @db.VarChar(200)
+  visibility stories_visibility @default(friends)
+  view_count Int @default(0)
+  expires_at DateTime @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  notifications_story_id notifications[] @relation("fk_notif_story")
+  reactions_story_id reactions[] @relation("fk_reactions_story")
+  user users @relation("fk_stories_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_stories_user")
+  story_audience_lists_story_id story_audience_lists[] @relation("fk_story_audience_lists_story")
+  story_audience_users_story_id story_audience_users[] @relation("fk_story_audience_users_story")
+  story_views_story_id story_views[] @relation("fk_storyviews_story")
+  @@unique([public_id], map: "uniq_stories_public_id")
+  @@index([expires_at], map: "idx_stories_active")
+  @@index([user_id, created_at], map: "idx_stories_user")
+}
+
+model story_audience_lists {
+  id BigInt @id(map: "story_audience_lists_pkey") @default(autoincrement())
+  story_id BigInt
+  list_id BigInt
+  story stories @relation("fk_story_audience_lists_story", fields: [story_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_story_audience_lists_story")
+  @@index([story_id], map: "idx_story_audience_lists_story")
+}
+
+model story_audience_users {
+  id BigInt @id(map: "story_audience_users_pkey") @default(autoincrement())
+  story_id BigInt
+  user_id BigInt
+  story stories @relation("fk_story_audience_users_story", fields: [story_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_story_audience_users_story")
+  @@index([story_id], map: "idx_story_audience_users_story")
+}
+
+model story_highlights {
+  id BigInt @id(map: "story_highlights_pkey") @default(autoincrement())
+  user_id BigInt
+  title String @db.VarChar(60)
+  cover_image_url String? @db.VarChar(255)
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, position], map: "idx_highlights_user")
+}
+
+model story_highlight_items {
+  id BigInt @id(map: "story_highlight_items_pkey") @default(autoincrement())
+  highlight_id BigInt
+  story_id BigInt?
+  media_url String @db.VarChar(255)
+  caption String? @db.VarChar(200)
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([highlight_id, position], map: "idx_highlight_items_highlight")
+}
+
+model story_views {
+  story_id BigInt
+  user_id BigInt
+  viewed_at DateTime @default(now()) @db.Timestamp(0)
+  story stories @relation("fk_storyviews_story", fields: [story_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_storyviews_story")
+  user users @relation("fk_storyviews_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_storyviews_user")
+  @@id([story_id, user_id], map: "story_views_pkey")
+  @@index([user_id], map: "fk_storyviews_user_idx")
+}
+
+model trusted_chat_devices {
+  id BigInt @id(map: "trusted_chat_devices_pkey") @default(autoincrement())
+  user_id BigInt
+  device_id String @db.VarChar(64)
+  ip_address String @db.VarChar(45)
+  user_agent String? @db.VarChar(255)
+  label String? @db.VarChar(120)
+  trusted_until DateTime @db.Timestamp(0)
+  last_verified_at DateTime @default(now()) @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  user users @relation("fk_trusted_device_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_trusted_device_user")
+  @@unique([user_id, device_id], map: "trusted_chat_devices_unique_device")
+  @@index([user_id], map: "trusted_chat_devices_idx_user_id")
+}
+
+model typing_status {
+  conversation_id BigInt
+  user_id BigInt
+  updated_at DateTime @db.Timestamp(0)
+  conversation conversations @relation("fk_typing_conversation", fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_typing_conversation")
+  user users @relation("fk_typing_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_typing_user")
+  @@id([conversation_id, user_id], map: "typing_status_pkey")
+  @@index([user_id], map: "fk_typing_user_idx")
+}
+
+model users {
+  id BigInt @id(map: "users_pkey") @default(autoincrement())
+  username String @db.Citext
+  email String @db.Citext
+  password_hash String @db.VarChar(255)
+  two_factor_secret String? @db.VarChar(64)
+  two_factor_enabled Int @default(0) @db.SmallInt
+  two_factor_enabled_at DateTime? @db.Timestamp(0)
+  two_factor_backup_codes String? @db.Text
+  display_name String @db.VarChar(60)
+  display_name_changed_at DateTime? @db.Timestamp(0)
+  bio String? @db.VarChar(280)
+  avatar_url String? @db.VarChar(255)
+  avatar_position_x Decimal @default(50.00) @db.Decimal(5,2)
+  avatar_position_y Decimal @default(50.00) @db.Decimal(5,2)
+  cover_url String? @db.VarChar(255)
+  cover_position_x Decimal @default(50.00) @db.Decimal(5,2)
+  cover_position_y Decimal @default(50.00) @db.Decimal(5,2)
+  pinned_post_id BigInt?
+  role users_role @default(user)
+  status users_status @default(active)
+  is_private Int @default(0) @db.SmallInt
+  friend_request_privacy users_friend_request_privacy @default(everyone)
+  avatar_privacy users_avatar_privacy @default(public)
+  cover_privacy users_cover_privacy @default(public)
+  bio_privacy users_bio_privacy @default(public)
+  friends_list_privacy users_friends_list_privacy @default(public)
+  accept_follow_requests Int @default(0) @db.SmallInt
+  is_verified Int @default(0) @db.SmallInt
+  verified_at DateTime? @db.Timestamp(0)
+  message_privacy users_message_privacy @default(everyone)
+  messaging_restricted_until DateTime? @db.Timestamp(0)
+  messaging_warned_at DateTime? @db.Timestamp(0)
+  email_verified_at DateTime? @db.Timestamp(0)
+  last_login_at DateTime? @db.Timestamp(0)
+  last_active_at DateTime? @db.Timestamp(0)
+  active_status_privacy users_active_status_privacy @default(friends)
+  default_story_privacy users_default_story_privacy @default(friends)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  active_status_exceptions_target_id active_status_exceptions[] @relation("fk_ase_target")
+  active_status_exceptions_user_id active_status_exceptions[] @relation("fk_ase_user")
+  blocks_blocked_id blocks[] @relation("fk_blocks_blocked")
+  blocks_blocker_id blocks[] @relation("fk_blocks_blocker")
+  comments_user_id comments[] @relation("fk_comments_user")
+  conversations_created_by conversations[] @relation("fk_conversations_created_by")
+  conversation_participants_user_id conversation_participants[] @relation("fk_participants_user")
+  follows_followee_id follows[] @relation("fk_follows_followee")
+  follows_follower_id follows[] @relation("fk_follows_follower")
+  messages_pinned_by messages[] @relation("fk_messages_pinned_by")
+  messages_sender_id messages[] @relation("fk_messages_sender")
+  message_deletes_user_id message_deletes[] @relation("fk_msgdel_user")
+  message_deliveries_user_id message_deliveries[] @relation("fk_msgdeliv_user")
+  message_reactions_user_id message_reactions[] @relation("fk_msgreact_user")
+  notes_user_id notes? @relation("fk_notes_user")
+  notifications_actor_id notifications[] @relation("fk_notif_actor")
+  notifications_recipient_id notifications[] @relation("fk_notif_recipient")
+  password_resets_user_id password_resets[] @relation("fk_password_resets_user")
+  posts_user_id posts[] @relation("fk_posts_user")
+  reactions_user_id reactions[] @relation("fk_reactions_user")
+  stories_user_id stories[] @relation("fk_stories_user")
+  story_views_user_id story_views[] @relation("fk_storyviews_user")
+  trusted_chat_devices_user_id trusted_chat_devices[] @relation("fk_trusted_device_user")
+  typing_status_user_id typing_status[] @relation("fk_typing_user")
+  user_chat_pins_user_id user_chat_pins? @relation("fk_chat_pin_user")
+  user_sessions_user_id user_sessions[] @relation("fk_user_sessions_user")
+  verification_requests_user_id verification_requests[] @relation("fk_vr_user")
+  @@unique([username], map: "uq_users_username")
+  @@unique([email], map: "uq_users_email")
+  @@index([status], map: "idx_users_status")
+  @@index([last_active_at], map: "idx_users_last_active_at")
+}
+
+model user_chat_pins {
+  user_id BigInt @id(map: "user_chat_pins_pkey")
+  pin_hash String @db.VarChar(255)
+  failed_attempts Int @default(0) @db.SmallInt
+  locked_until DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  user users @relation("fk_chat_pin_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_chat_pin_user")
+}
+
+model user_circle_badges {
+  id BigInt @id(map: "user_circle_badges_pkey") @default(autoincrement())
+  user_id BigInt
+  circle_id BigInt
+  badge_id BigInt
+  awarded_at DateTime @default(now()) @db.Timestamp(0)
+  @@unique([user_id, badge_id], map: "uniq_user_badge")
+  @@index([circle_id], map: "idx_user_circle_badges_circle")
+}
+
+model user_family_members {
+  id BigInt @id(map: "user_family_members_pkey") @default(autoincrement())
+  user_id BigInt
+  related_user_id BigInt?
+  relationship_type String @db.VarChar(40)
+  display_name String? @db.VarChar(100)
+  status user_family_members_status @default(pending)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id], map: "idx_family_user")
+  @@index([related_user_id], map: "idx_family_related")
+}
+
+model user_profile_details {
+  user_id BigInt @id(map: "user_profile_details_pkey")
+  workplace String? @db.VarChar(100)
+  job_title String? @db.VarChar(100)
+  workplace_start_month Int? @db.SmallInt
+  workplace_start_year Int?
+  workplace_end_month Int? @db.SmallInt
+  workplace_end_year Int?
+  workplace_current Int @default(0) @db.SmallInt
+  college String? @db.VarChar(100)
+  college_start_month Int? @db.SmallInt
+  college_start_year Int?
+  college_end_month Int? @db.SmallInt
+  college_end_year Int?
+  college_current Int @default(0) @db.SmallInt
+  university String? @db.VarChar(100)
+  university_start_month Int? @db.SmallInt
+  university_start_year Int?
+  university_end_month Int? @db.SmallInt
+  university_end_year Int?
+  university_current Int @default(0) @db.SmallInt
+  high_school String? @db.VarChar(100)
+  high_school_start_month Int? @db.SmallInt
+  high_school_start_year Int?
+  high_school_end_month Int? @db.SmallInt
+  high_school_end_year Int?
+  high_school_current Int @default(0) @db.SmallInt
+  current_city String? @db.VarChar(100)
+  hometown String? @db.VarChar(100)
+  relationship_status user_profile_details_relationship_status?
+  relationship_since_month Int? @db.SmallInt
+  relationship_since_year Int?
+  relationship_partner_id BigInt?
+  website String? @db.VarChar(255)
+  nickname String? @db.VarChar(60)
+  birthday DateTime? @db.Date
+  birth_year_visible Int @default(1) @db.SmallInt
+  gender user_profile_details_gender?
+  custom_gender String? @db.VarChar(60)
+  pronouns String? @db.VarChar(30)
+  languages String? @db.VarChar(255)
+  religious_views String? @db.VarChar(100)
+  political_views String? @db.VarChar(100)
+  contact_email String? @db.VarChar(190)
+  mobile_phone String? @db.VarChar(30)
+  work_education_privacy user_profile_details_work_education_privacy @default(public)
+  places_privacy user_profile_details_places_privacy @default(public)
+  relationship_privacy user_profile_details_relationship_privacy @default(public)
+  basic_info_privacy user_profile_details_basic_info_privacy @default(public)
+  contact_info_privacy user_profile_details_contact_info_privacy @default(friends)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([relationship_partner_id], map: "idx_upd_partner")
+}
+
+model user_sessions {
+  id BigInt @id(map: "user_sessions_pkey") @default(autoincrement())
+  user_id BigInt
+  device_secret_hash String @db.VarChar(64)
+  user_agent String? @db.VarChar(255)
+  ip_address String? @db.VarChar(64)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  last_seen_at DateTime @default(now()) @db.Timestamp(0)
+  revoked_at DateTime? @db.Timestamp(0)
+  user users @relation("fk_user_sessions_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_sessions_user")
+  @@index([user_id], map: "idx_user_sessions_user")
+  @@index([device_secret_hash], map: "idx_user_sessions_dsh")
+}
+
+model user_social_links {
+  id BigInt @id(map: "user_social_links_pkey") @default(autoincrement())
+  user_id BigInt
+  platform user_social_links_platform @default(other)
+  url String @db.VarChar(255)
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, position], map: "idx_social_links_user")
+}
+
+model verification_requests {
+  id BigInt @id(map: "verification_requests_pkey") @default(autoincrement())
+  user_id BigInt
+  document_type verification_requests_document_type
+  document_front_url String @db.VarChar(255)
+  document_back_url String @db.VarChar(255)
+  full_name_on_document String @db.VarChar(100)
+  status verification_requests_status @default(pending)
+  payment_status verification_requests_payment_status @default(unpaid)
+  admin_note String? @db.VarChar(500)
+  reviewed_by BigInt?
+  reviewed_at DateTime? @db.Timestamp(0)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  user users @relation("fk_vr_user", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_vr_user")
+  @@index([user_id], map: "idx_vr_user")
+  @@index([status], map: "idx_vr_status")
+}
+
+model videos {
+  id BigInt @id(map: "videos_pkey") @default(autoincrement())
+  user_id BigInt
+  video_url String @db.VarChar(255)
+  thumbnail_url String? @db.VarChar(255)
+  caption String? @db.VarChar(500)
+  video_type videos_video_type @default(upload)
+  duration_seconds Int?
+  view_count Int @default(0)
+  is_live Int @default(0) @db.SmallInt
+  live_started_at DateTime? @db.Timestamp(0)
+  live_ended_at DateTime? @db.Timestamp(0)
+  privacy videos_privacy @default(public)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+  @@index([user_id, video_type, created_at], map: "idx_videos_user_type")
+  @@index([video_type, created_at], map: "idx_videos_reels_feed")
+}
+
+enum albums_privacy {
+  public
+  friends
+  only_me
+}
+
+enum blocks_scope {
+  full
+  message
+}
+
+enum circles_type {
+  community
+  educational
+  business
+}
+
+enum circles_privacy {
+  public
+  private
+  secret
+}
+
+enum circle_invites_status {
+  pending
+  accepted
+  declined
+}
+
+enum circle_members_role {
+  owner
+  admin
+  moderator
+  member
+}
+
+enum circle_members_status {
+  active
+  pending
+  banned
+}
+
+enum conversations_type {
+  direct
+  group
+}
+
+enum conversations_chat_theme_type {
+  color
+  scenery
+  custom
+}
+
+enum conversation_participants_role {
+  member
+  admin
+}
+
+enum conversation_participants_chat_theme_type {
+  color
+  scenery
+  custom
+}
+
+enum events_privacy {
+  public
+  friends
+  only_me
+}
+
+enum event_responses_response {
+  invited
+  going
+  interested
+  not_going
+}
+
+enum friend_lists_list_type {
+  custom
+  close_friends
+  restricted
+}
+
+enum friend_requests_status {
+  pending
+  accepted
+  declined
+  cancelled
+}
+
+enum memories_memory_type {
+  on_this_day
+  friendship
+  recap
+  anniversary_video
+}
+
+enum messages_message_type {
+  text
+  image
+  video
+  voice
+  gif
+  sticker
+  share
+  link
+  system
+}
+
+enum message_media_media_type {
+  image
+  video
+}
+
+enum notifications_type {
+  follow
+  reaction
+  comment
+  mention
+  friend_request
+  friend_accept
+  message_mention
+  story
+  share
+  reply
+  comment_reaction
+  circle_invite
+  circle_join_request
+  circle_request_approved
+  circle_post
+  circle_role_change
+  family_request
+  family_accept
+  tag
+  circle_mention
+  report_post_removed
+  report_action_taken
+  report_no_action
+  account_restricted
+  report_comment_removed
+  account_suspended
+  report_circle_removed
+}
+
+enum photo_tags_media_type {
+  post
+  album_photo
+}
+
+enum photo_tags_status {
+  pending
+  confirmed
+  removed
+}
+
+enum posts_post_type {
+  text
+  photo
+  video
+  album
+  poll
+  gif
+  feeling_activity
+  checkin
+  background
+  share
+  link
+}
+
+enum posts_visibility {
+  public
+  friends
+  only_me
+  specific
+  except
+}
+
+enum post_media_media_type {
+  image
+  video
+}
+
+enum reactions_type {
+  like
+  love
+  haha
+  wow
+  sad
+  angry
+  care
+}
+
+enum reports_target_type {
+  post
+  comment
+  user
+  message
+  circle
+}
+
+enum reports_reason {
+  spam
+  harassment
+  hate_speech
+  nudity
+  violence
+  misinformation
+  impersonation
+  self_harm
+  other
+}
+
+enum reports_status {
+  pending
+  reviewed
+  resolved
+  dismissed
+}
+
+enum saved_items_item_type {
+  post
+  album
+  video
+  reel
+  story
+}
+
+enum stories_visibility {
+  public
+  friends
+  only_me
+  specific
+  except
+}
+
+enum users_role {
+  user
+  moderator
+  admin
+}
+
+enum users_status {
+  active
+  suspended
+  deleted
+}
+
+enum users_friend_request_privacy {
+  everyone
+  friends_of_friends
+  no_one
+}
+
+enum users_avatar_privacy {
+  public
+  friends
+  only_me
+}
+
+enum users_cover_privacy {
+  public
+  friends
+  only_me
+}
+
+enum users_bio_privacy {
+  public
+  friends
+  only_me
+}
+
+enum users_friends_list_privacy {
+  public
+  friends
+  only_me
+}
+
+enum users_message_privacy {
+  everyone
+  friends_of_friends
+  no_one
+}
+
+enum users_active_status_privacy {
+  off
+  friends
+  some_friends
+  except_friends
+}
+
+enum users_default_story_privacy {
+  public
+  friends
+  only_me
+  specific
+  except
+}
+
+enum user_family_members_status {
+  pending
+  confirmed
+}
+
+enum user_profile_details_relationship_status {
+  single
+  in_relationship
+  engaged
+  married
+  complicated
+  separated
+  divorced
+  widowed
+  prefer_not_to_say
+}
+
+enum user_profile_details_gender {
+  female
+  male
+  custom
+  prefer_not_to_say
+}
+
+enum user_profile_details_work_education_privacy {
+  public
+  friends
+  only_me
+}
+
+enum user_profile_details_places_privacy {
+  public
+  friends
+  only_me
+}
+
+enum user_profile_details_relationship_privacy {
+  public
+  friends
+  only_me
+}
+
+enum user_profile_details_basic_info_privacy {
+  public
+  friends
+  only_me
+}
+
+enum user_profile_details_contact_info_privacy {
+  public
+  friends
+  only_me
+}
+
+enum user_social_links_platform {
+  instagram
+  x_twitter
+  youtube
+  linkedin
+  tiktok
+  github
+  facebook
+  website
+  other
+}
+
+enum verification_requests_document_type {
+  nid
+  birth_certificate
+  driving_license
+}
+
+enum verification_requests_status {
+  pending
+  approved
+  rejected
+  revoked
+}
+
+enum verification_requests_payment_status {
+  unpaid
+  paid
+}
+
+enum videos_video_type {
+  upload
+  live
+  reel
+}
+
+enum videos_privacy {
+  public
+  friends
+  only_me
+}

@@ -44,7 +44,7 @@ export async function POST(
       await query(
         `INSERT INTO circle_invites (circle_id, inviter_id, invitee_id, status)
          VALUES (?, ?, ?, 'pending')
-         ON DUPLICATE KEY UPDATE status = 'pending', inviter_id = VALUES(inviter_id), responded_at = NULL`,
+         ON CONFLICT (circle_id, invitee_id) DO UPDATE SET status = 'pending', inviter_id = EXCLUDED.inviter_id, responded_at = NULL`,
         [circleId, viewerId, uid]
       );
       createNotification({

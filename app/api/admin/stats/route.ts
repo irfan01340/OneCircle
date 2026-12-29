@@ -12,22 +12,22 @@ export async function GET(request: NextRequest) {
   try {
     const [users] = (await query(
       `SELECT COUNT(*) as total,
-              SUM(status = 'active') as active,
-              SUM(status = 'suspended') as suspended,
-              SUM(is_verified = 1) as verified
+              COUNT(*) FILTER (WHERE status = 'active') as active,
+              COUNT(*) FILTER (WHERE status = 'suspended') as suspended,
+              COUNT(*) FILTER (WHERE is_verified = 1) as verified
        FROM users`
     )) as any[];
 
     const [reports] = (await query(
-      `SELECT COUNT(*) as total, SUM(status = 'pending') as pending FROM reports`
+      `SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = 'pending') as pending FROM reports`
     )) as any[];
 
     const [verifications] = (await query(
-      `SELECT COUNT(*) as total, SUM(status = 'pending') as pending FROM verification_requests`
+      `SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE status = 'pending') as pending FROM verification_requests`
     )) as any[];
 
     const [signupsToday] = (await query(
-      `SELECT COUNT(*) as cnt FROM users WHERE created_at >= CURDATE()`
+      `SELECT COUNT(*) as cnt FROM users WHERE created_at >= CURRENT_DATE`
     )) as any[];
 
     return NextResponse.json({

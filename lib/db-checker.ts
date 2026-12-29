@@ -1,4 +1,4 @@
-import mysql from 'mysql2/promise';
+import { getPool } from './db';
 
 interface CheckResult {
   connected: boolean;
@@ -11,33 +11,14 @@ interface CheckResult {
 
 export async function checkDatabaseConnection(): Promise<CheckResult> {
   try {
-    const connection = await mysql.createConnection({
-      host: process.env.DB_HOST,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-      port: parseInt(process.env.DB_PORT || '3306'),
-      waitForConnections: true,
-      connectionLimit: 1,
-      queueLimit: 0,
-      ssl: {
-        rejectUnauthorized: false,
-      },
-    });
+    const pool = getPool();
+    const versionResult = await pool.query('SELECT version() AS version');
+    const dbVersion = versionResult.rows[0]?.version || 'Unknown';
 
-    // Test the connection
-    await connection.ping();
-
-    // Get database version
-    const [versionResult] = await connection.query('SELECT VERSION() as version');
-    const dbVersion = (versionResult as any)[0]?.version || 'Unknown';
-
-    // Get list of tables
-    const [tables] = await connection.query(
-      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ?`,
-      [process.env.DB_NAME]
+    const tablesResult = await pool.query(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name`
     );
-    const tableNames = (tables as any).map((t: any) => t.TABLE_NAME);
+    const tableNames = tablesResult.rows.map((t: any) => t.table_name);
 
     // Check critical tables
     const criticalTables = ['users', 'posts', 'comments'];
@@ -45,16 +26,13 @@ export async function checkDatabaseConnection(): Promise<CheckResult> {
       (t) => !tableNames.includes(t)
     );
 
-    await connection.end();
-
     return {
       connected: true,
       message: 'Database connection successful',
       dbVersion,
       tables: tableNames,
       details: {
-        host: process.env.DB_HOST,
-        database: process.env.DB_NAME,
+        database: process.env.DATABASE_URL ? 'DATABASE_URL' : undefined,
         totalTables: tableNames.length,
         criticalTablesOK: missingTables.length === 0,
         missingTables: missingTables.length > 0 ? missingTables : [],
@@ -67,9 +45,7 @@ export async function checkDatabaseConnection(): Promise<CheckResult> {
       message: 'Database connection failed',
       error: error.message,
       details: {
-        host: process.env.DB_HOST,
-        database: process.env.DB_NAME,
-        port: process.env.DB_PORT || '3306',
+        database: process.env.DATABASE_URL ? 'DATABASE_URL' : undefined,
       },
     };
   }
@@ -77,36 +53,19 @@ export async function checkDatabaseConnection(): Promise<CheckResult> {
 
 export async function testDatabaseOperations(): Promise<CheckResult> {
   try {
-    const connection = await mysql.createConnection({
-      host: process.env.DB_HOST,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-      port: parseInt(process.env.DB_PORT || '3306'),
-      ssl: {
-        rejectUnauthorized: false,
-      },
-    });
+    const pool = getPool();
 
-    // Test read
-    const [users] = await connection.query('SELECT COUNT(*) as count FROM users');
-    const userCount = (users as any)[0]?.count || 0;
-
-    const [posts] = await connection.query('SELECT COUNT(*) as count FROM posts');
-    const postCount = (posts as any)[0]?.count || 0;
-
-    const [comments] = await connection.query('SELECT COUNT(*) as count FROM comments');
-    const commentCount = (comments as any)[0]?.count || 0;
-
-    await connection.end();
+    const users = await pool.query('SELECT COUNT(*)::int AS count FROM users');
+    const posts = await pool.query('SELECT COUNT(*)::int AS count FROM posts');
+    const comments = await pool.query('SELECT COUNT(*)::int AS count FROM comments');
 
     return {
       connected: true,
       message: 'Database operations test successful',
       details: {
-        users: userCount,
-        posts: postCount,
-        comments: commentCount,
+        users: users.rows[0]?.count ?? 0,
+        posts: posts.rows[0]?.count ?? 0,
+        comments: comments.rows[0]?.count ?? 0,
       },
     };
   } catch (error: any) {

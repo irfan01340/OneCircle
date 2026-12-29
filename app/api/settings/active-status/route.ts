@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   }
 
   await query(
-    'INSERT IGNORE INTO active_status_exceptions (user_id, target_id) VALUES (?, ?)',
+    'INSERT INTO active_status_exceptions (user_id, target_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
     [userId, targetId]
   );
 

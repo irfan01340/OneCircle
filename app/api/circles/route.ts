@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       params.push(type);
     }
     if (q) {
-      where += ' AND (c.name LIKE ? OR c.description LIKE ?)';
+      where += ' AND (c.name ILIKE ? OR c.description ILIKE ?)';
       params.push(`%${q}%`, `%${q}%`);
     }
 

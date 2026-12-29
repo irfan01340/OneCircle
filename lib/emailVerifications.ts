@@ -52,7 +52,7 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 export async function recentRequestCount(userId: number): Promise<number> {
   const row = await queryOne(
     `SELECT COUNT(*) as cnt FROM email_verifications
-     WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 HOUR)`,
+     WHERE user_id = ? AND created_at > (NOW() - INTERVAL '1 hour')`,
     [userId]
   );
   return row ? Number((row as any).cnt) : 0;
@@ -72,7 +72,7 @@ export async function createEmailVerification(
   await query(
     `INSERT INTO email_verifications
        (id, user_id, code_hash, link_token_hash, expires_at, ip_address)
-     VALUES (?, ?, ?, ?, NOW() + INTERVAL ? MINUTE, ?)`,
+     VALUES (?, ?, ?, ?, NOW() + make_interval(mins => ?), ?)`,
     [id, userId, codeHash, linkTokenHash, CODE_TTL_MINUTES, ipAddress]
   );
 
@@ -132,7 +132,7 @@ async function compareCodeAndMark(
     const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
     await query(
       `UPDATE email_verifications
-       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
+       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + make_interval(mins => ?)' : 'locked_until'}
        WHERE id = ?`,
       shouldLock ? [attempts, LOCKOUT_MINUTES, row.id] : [attempts, row.id]
     );
@@ -184,7 +184,7 @@ export async function verifyByLinkToken(
     const shouldLock = attempts >= MAX_CODE_ATTEMPTS;
     await query(
       `UPDATE email_verifications
-       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + INTERVAL ? MINUTE' : 'locked_until'}
+       SET failed_attempts = ?, locked_until = ${shouldLock ? 'NOW() + make_interval(mins => ?)' : 'locked_until'}
        WHERE id = ?`,
       shouldLock ? [attempts, LOCKOUT_MINUTES, id] : [attempts, id]
     );

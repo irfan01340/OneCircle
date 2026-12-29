@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } else if (kind === 'files') {
     where += ` AND m.message_type = 'voice'`;
   } else if (q) {
-    where += ' AND m.body LIKE ?';
+    where += ' AND m.body ILIKE ?';
     values.push(`%${q}%`);
   }
 

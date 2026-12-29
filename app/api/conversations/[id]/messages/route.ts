@@ -52,11 +52,11 @@ function shapeMessage(m: any, viewerId: number) {
           isDeleted: !!m.reply_deleted,
         }
       : null,
-    reactions: m.reactions_json ? JSON.parse(`[${m.reactions_json}]`) : [],
+    reactions: m.reactions_json ? (typeof m.reactions_json === 'string' ? JSON.parse(`[${m.reactions_json}]`) : m.reactions_json) : [],
     isMine,
     isRead: !!m.is_read_by_other,
     createdAt: m.created_at,
-    media: m.media_items_json ? JSON.parse(`[${m.media_items_json}]`) : [],
+    media: m.media_items_json ? (typeof m.media_items_json === 'string' ? JSON.parse(`[${m.media_items_json}]`) : m.media_items_json) : [],
   };
 }
 
@@ -94,10 +94,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     `SELECT m.*,
         r.id AS reply_id, r.body AS reply_body, r.sender_id AS reply_sender_id,
         r.message_type AS reply_type, r.is_deleted AS reply_deleted,
-        ${otherParticipant ? otherParticipant.last_read_message_id || 0 : 0} >= m.id AS is_read_by_other,
-        (SELECT GROUP_CONCAT(JSON_OBJECT('userId', mr.user_id, 'emoji', mr.emoji) SEPARATOR ',')
+        CASE WHEN ${otherParticipant ? otherParticipant.last_read_message_id || 0 : 0} >= m.id THEN 1 ELSE 0 END AS is_read_by_other,
+        (SELECT json_agg(json_build_object('userId', mr.user_id, 'emoji', mr.emoji))
            FROM message_reactions mr WHERE mr.message_id = m.id) AS reactions_json,
-        (SELECT GROUP_CONCAT(JSON_OBJECT('url', mm.media_url, 'type', mm.media_type) ORDER BY mm.position SEPARATOR ',')
+        (SELECT json_agg(json_build_object('url', mm.media_url, 'type', mm.media_type) ORDER BY mm.position)
            FROM message_media mm WHERE mm.message_id = m.id) AS media_items_json
       FROM messages m
       LEFT JOIN messages r ON r.id = m.reply_to_id
@@ -295,7 +295,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         r.id AS reply_id, r.body AS reply_body, r.sender_id AS reply_sender_id,
         r.message_type AS reply_type, r.is_deleted AS reply_deleted,
         0 AS is_read_by_other, NULL AS reactions_json,
-        (SELECT GROUP_CONCAT(JSON_OBJECT('url', mm.media_url, 'type', mm.media_type) ORDER BY mm.position SEPARATOR ',')
+        (SELECT json_agg(json_build_object('url', mm.media_url, 'type', mm.media_type) ORDER BY mm.position)
            FROM message_media mm WHERE mm.message_id = m.id) AS media_items_json
      FROM messages m LEFT JOIN messages r ON r.id = m.reply_to_id WHERE m.id = ?`,
     [messageId]

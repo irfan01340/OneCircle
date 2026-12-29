@@ -124,11 +124,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const unit = body.muteUnit;
       if (unit === 'hours' && Number.isFinite(body.muteHours) && body.muteHours > 0) {
         const hours = Math.min(Math.max(Math.round(body.muteHours), 1), 24 * 30);
-        updates.push('muted_until = DATE_ADD(NOW(), INTERVAL ? HOUR)');
+        updates.push('muted_until = NOW() + make_interval(hours => ?)');
         values.push(hours);
       } else if (unit === 'days' && Number.isFinite(body.muteDays) && body.muteDays > 0) {
         const days = Math.min(Math.max(Math.round(body.muteDays), 1), 365);
-        updates.push('muted_until = DATE_ADD(NOW(), INTERVAL ? DAY)');
+        updates.push('muted_until = NOW() + make_interval(days => ?)');
         values.push(days);
       } else {
         updates.push('muted_until = NULL');

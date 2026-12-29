@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN users other ON other.id = other_cp.user_id
       WHERE cp.user_id = ? AND cp.left_at IS NULL
         ${filterClause}
-        ${search ? 'AND (other.display_name LIKE ? OR other.username LIKE ? OR c.title LIKE ?)' : ''}
+        ${search ? 'AND (other.display_name ILIKE ? OR other.username ILIKE ? OR c.title ILIKE ?)' : ''}
       ORDER BY cp.is_pinned DESC, c.last_message_at DESC
       LIMIT 100`,
     search

@@ -5,7 +5,7 @@ import { canViewStory } from '@/lib/storyAudience';
 import { resolveStoryId } from '@/lib/storyId';
 
 // POST /api/stories/[id]/view — records that the current user watched this
-// story. Idempotent (INSERT IGNORE on the (story_id, user_id) primary key),
+// story. Idempotent (ON CONFLICT DO NOTHING on the (story_id, user_id) primary key),
 // so the viewer can safely call it every time an item becomes visible.
 export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     }
 
     const result = await query(
-      'INSERT IGNORE INTO story_views (story_id, user_id) VALUES (?, ?)',
+      'INSERT INTO story_views (story_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
       [storyId, decoded.id]
     );
     if ((result as any).affectedRows > 0) {

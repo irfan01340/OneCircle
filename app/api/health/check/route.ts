@@ -7,7 +7,7 @@ export async function GET() {
     const connectionCheck = await checkDatabaseConnection();
 
     // If connected, test operations
-    let operationsCheck = {
+    let operationsCheck: Awaited<ReturnType<typeof testDatabaseOperations>> = {
       connected: false,
       message: 'Skipped',
       details: {},
@@ -25,8 +25,7 @@ export async function GET() {
         operations: operationsCheck,
         environment: {
           NODE_ENV: process.env.NODE_ENV,
-          DB_HOST: process.env.DB_HOST,
-          DB_NAME: process.env.DB_NAME,
+          databaseConfigured: !!process.env.DATABASE_URL,
         },
       },
       {

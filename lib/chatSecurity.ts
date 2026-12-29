@@ -113,8 +113,8 @@ export async function trustDevice(
   await query(
     `INSERT INTO trusted_chat_devices (user_id, device_id, ip_address, user_agent, trusted_until, last_verified_at)
      VALUES (?, ?, ?, ?, ?, NOW())
-     ON DUPLICATE KEY UPDATE trusted_until = VALUES(trusted_until), last_verified_at = NOW(),
-       ip_address = VALUES(ip_address), user_agent = VALUES(user_agent)`,
+     ON CONFLICT (user_id, device_id) DO UPDATE SET trusted_until = EXCLUDED.trusted_until, last_verified_at = NOW(),
+       ip_address = EXCLUDED.ip_address, user_agent = EXCLUDED.user_agent`,
     [userId, deviceId, ip, userAgent?.slice(0, 255) || null, trustedUntil]
   );
   // This device just became trusted - the very next request must see that,
@@ -134,7 +134,7 @@ export async function setChatPin(userId: number, pin: string): Promise<void> {
   const hash = await bcryptjs.hash(pin, 10);
   await query(
     `INSERT INTO user_chat_pins (user_id, pin_hash) VALUES (?, ?)
-     ON DUPLICATE KEY UPDATE pin_hash = VALUES(pin_hash), failed_attempts = 0, locked_until = NULL`,
+     ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, failed_attempts = 0, locked_until = NULL`,
     [userId, hash]
   );
   pinSetCache.delete(userId);

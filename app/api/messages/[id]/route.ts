@@ -92,7 +92,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   } else {
     await query(
       `INSERT INTO message_deletes (message_id, user_id, deleted_at) VALUES (?, ?, NOW())
-       ON DUPLICATE KEY UPDATE deleted_at = NOW()`,
+       ON CONFLICT (message_id, user_id) DO UPDATE SET deleted_at = NOW()`,
       [messageId, decoded.id]
     ).catch(async () => {
       await query('DELETE FROM message_deletes WHERE message_id = ? AND user_id = ?', [messageId, decoded.id]);
