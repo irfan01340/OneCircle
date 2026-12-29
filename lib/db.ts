@@ -189,6 +189,16 @@ function normalizeError(error: any) {
 
 type Queryable = Pick<PoolClient, 'query'>;
 
+// Every flag column in the schema is a SMALLINT (0/1), and mysql2 used to
+// convert JS booleans to 1/0 automatically. node-postgres instead sends a
+// boolean as the text 'true'/'false', which PostgreSQL rejects when casting
+// the bind parameter to smallint (22P02). Convert here so callers that pass
+// booleans keep working exactly as they did on MySQL.
+function toPgParams(values?: any[]): any[] {
+  if (!values) return [];
+  return values.map((value) => (typeof value === 'boolean' ? (value ? 1 : 0) : value));
+}
+
 async function runSql(client: Queryable, sql: string, values?: any[]): Promise<any> {
   if (values) {
     const badIdx = values.findIndex((v) => v === undefined);
@@ -200,7 +210,7 @@ async function runSql(client: Queryable, sql: string, values?: any[]): Promise<a
 
   const startedAt = Date.now();
   const { text: translated, placeholders } = toPostgresSql(sql.replace(/;\s*$/, ''));
-  const params = values || [];
+  const params = toPgParams(values);
 
   if (placeholders !== params.length) {
     console.error(

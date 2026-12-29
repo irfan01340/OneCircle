@@ -26,10 +26,10 @@ export async function GET(request: NextRequest) {
     }
 
     const messages = await query(
-      `SELECT m.*, u.first_name, u.last_name, u.avatar_url
+      `SELECT m.*, u.display_name, u.avatar_url
        FROM messages m
        JOIN users u ON m.sender_id = u.id
-       WHERE m.conversation_id = ? AND m.is_deleted = false
+       WHERE m.conversation_id = ? AND m.is_deleted = 0
        ORDER BY m.created_at DESC
        LIMIT ${Math.min(100, limit)}`,
       [parseInt(conversationId)]
